@@ -51,7 +51,7 @@ Global: Quick add (+), Search (`/` key on desktop), Export CSV, Theme toggle, Ac
 ```
 Authoritative SQL: migrations/ (0001_init.sql onward). Summary:
 location  id, name, kind, parent_id NULL, photo, created_at          (adjacency list + recursive CTE)
-item      id, name, notes NULL, location_id, qty ≥0, unit 'pcs', min_qty 0, photo, created_at, updated_at
+item      id, name, notes NULL, location_id, qty ≥0, unit 'pcs', min_qty 0, photo, expires_on NULL, created_at, updated_at
 tag / item_tag                                                       (many-to-many)
 checkout  id, item_id, qty >0, user_id, checked_out_at               (deleted on return — no history kept)
 shop      id, name, item_id NULL, qty, bought_at NULL, created_at    (one open entry per item)
@@ -69,6 +69,7 @@ Derived values:
 Quantity rules:
 - Check-outs are claims against an item's count. They never create item records.
 - **Partial move** splits the record: source `qty -= n`, destination gets a new record, or **merges** into an existing same-name item (case-insensitive) in that location. Checked-out units cannot be moved (max = available).
+- `expires_on` is an optional calendar date shared by every unit in one item record. Splits keep the date; merges keep the earliest known date.
 - **Return** deletes the checkout.
 - **Put away elsewhere** (from a checkout): if the checkout covers the whole item, move the item; otherwise split `checkout.qty` to the destination (merge rules apply). Then delete the checkout.
 - **Used up**: `qty -= n` (floored at 0). From a checkout, also delete the checkout.
@@ -125,12 +126,12 @@ Sidebar (top → bottom): brand row (26px accent square r9 + "Homestock" 16/700)
 - **Header:** kind label (11/600 uppercase, .08em, text-3), title 26/700/-0.02em, meta 13 text-2 (e.g. "3 boxes · 9 items in total"; at root: "4 rooms · 14 places · 15 items"). Actions on the right (they wrap onto their own line on mobile): **+ Add item** (primary, 44px, r14, padding 0 18), **Add box inside** / at root "Add room" (secondary), **Move box** (secondary, hidden at root). All buttons are nowrap.
 - **Boxes inside · N:** grid `minmax(min(100%,220px),1fr)`, gap 10. Card: padding 10 12 10 10, r16, 1px border, 52px thumb r12 (striped placeholder or photo), name 14/600 ellipsis, meta 12 text-3 ("4 items · 1 box" / "Empty"), trailing `›`. Hover: border-strong + shadow.
 - **Show nested items:** an on-by-default on/off switch on both All locations and individual location pages. On All locations, room items are always shown and enabling the switch also includes all nested boxes. On a location page, enabling it includes all boxes inside that location. Items are grouped by their storage location; group headings show the box path and link to that location.
-- **Item card:** r18, 1px border, overflow hidden. Photo area 4:3 with striped placeholder; qty pill top-left (12.5/700 tabular, padding 4 10, surface bg). Body padding 10 12 12, gap 6: name 14/600; badges row (status badges first, then max 2 tags). Used-up cards render at opacity .7 and sort last.
+- **Item card:** r18, 1px border, overflow hidden. Photo area 4:3 with striped placeholder; qty pill top-left (12.5/700 tabular, padding 4 10, surface bg). Body padding 10 12 12, gap 6: name 14/600; badges row (expiration and stock-status badges first, then max 2 tags). Amber clock = expires within 30 days; red = expired. Used-up cards render at opacity .7 and sort last.
 - **Empty box:** dashed 1.5px border-strong, r22, padding 44 24, centred. Headline "{name} is empty" (17/700), body "Add things one after another with Quick add, create a box inside it, or drag a box here from the sidebar.", buttons "Quick add items" (primary) and "Add a box inside". The whole block is a drop target.
 
 ### 2. Item detail
 Header bar "ITEM" label + 44px close. Body padding 16 20 24, gap 16:
-- Photo 16:10, r18, tap = camera input; pill bottom-right "Add photo" / "Retake photo" (36px, nowrap).
+- Photo 16:10, r18, tap = camera input; pill bottom-right "Add photo" / "Retake photo" (36px, nowrap). Optional expiration date field.
 - Name 22/700; location path as accent link pills (each one navigates).
 - 3-cell stat grid (r18 border): **Total** with −/+ (32px buttons r10; min = in_use), **Available**, **In use** (cell on use-soft bg, use colour). Numbers 22/700 tabular.
 - **Low-stock alert** row: label + hint ("Off — never flagged low" in text-3, or "Flag as low at 2 box or fewer available" in `--low`) + compact stepper (44px, surface-2, r12, min 0).
@@ -146,6 +147,7 @@ Header bar "ITEM" label + 44px close. Body padding 16 20 24, gap 16:
   - Item name input 52px, r14, **16px font** (prevents iOS zoom), autofocus, `enterkeyhint="next"`, placeholder "e.g. Ear plugs".
   - Quantity stepper (52px buttons, 56px value, r14) + Unit input (default "pcs").
   - **Low-stock alert** row (same as detail; per item, resets to 0 after each add).
+  - Optional expiration date; resets after each add.
   - Tags: chip input (chips are accent-soft pills with ×; Enter or comma adds; Backspace on empty removes the last); checkbox "Keep tags for the next item" (default on).
   - **Notes** textarea (min-height 88, r14, 16px, optional, placeholder "e.g. Expires 03/2027, spare set for the car"). Enter inserts a newline; it does not submit.
   - "ADDED THIS SESSION" list: 36px thumb, name, qty, **Undo** (deletes that item).
@@ -185,7 +187,7 @@ Sent from Homestock
 Call `navigator.share({title:'Shopping list', text})`. Ignore `AbortError`; on any other error, or if the API is missing, open the fallback sheet: hint "N items as plain text — email it, or copy and paste anywhere", a read-only preview textarea, the checkbox "Include where each item goes" (appends " (→ Bin 4)"), a full-width **Email list** link (`mailto:?subject=Shopping%20list&body=…`), and the primary footer **Copy text** (Clipboard API with an `execCommand('copy')` fallback, toast "List copied — paste it anywhere"). No SMS option.
 
 ### 9. Search
-Input 52px r16, placeholder "Search items, tags, places — typos are fine", clear ×. Chip row (36px pills, horizontal scroll): status chips In use / Low stock / Used up, then every tag sorted by frequency (selected = accent-soft + accent border). Debounce 300ms, then show 4 skeleton rows (48 thumb + 2 bars, `hsPulse` opacity .45↔1, 1.1s ease-in-out infinite). Results: "PLACES" rows (accent-soft, kind label, path) then "ITEMS · N" rows (64px: thumb, name, full path, badges, qty pill). Idle state: an explainer line plus example chips (n95, batery, binder, cables). No results: "Nothing matches “{q}”" + "Try a shorter word, a tag, or clear the filters."
+Input 52px r16, placeholder "Search items, tags, places — typos are fine", clear ×. Chip row (36px pills, horizontal scroll): status chips In use / Low stock / Used up / Expiring soon / Expired, then every tag sorted by frequency (selected = accent-soft + accent border). Debounce 300ms, then show 4 skeleton rows (48 thumb + 2 bars, `hsPulse` opacity .45↔1, 1.1s ease-in-out infinite). Results: "PLACES" rows (accent-soft, kind label, path) then "ITEMS · N" rows (64px: thumb, name, full path, badges, qty pill). Idle state: an explainer line plus example chips (n95, batery, binder, cables). No results: "Nothing matches “{q}”" + "Try a shorter word, a tag, or clear the filters."
 **Fuzzy matching:** tokenise the query on whitespace and strip a leading `#`. Index each item's name + tags + location-path words. Every token must match some word. Score: prefix 4, substring 3, Levenshtein against the word or its first `len+1` chars ≤ 1 (token ≥ 4 chars) or ≤ 2 (token ≥ 6 chars) scores 2. Sort by score, then name. Server-side, SQLite FTS5 with trigram tokenizer + this re-rank is enough.
 
 ### 10. Sign in

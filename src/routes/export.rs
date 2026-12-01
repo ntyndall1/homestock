@@ -24,7 +24,8 @@ fn build_csv(c: &rusqlite::Connection, location_id: Option<i64>) -> Result<Vec<u
                 COALESCE((SELECT group_concat(u.name || ' (' || co.qty || ')','; ')
                           FROM checkout co JOIN user u ON u.id=co.user_id WHERE co.item_id=s.id),''),
                 s.location_id,
-                COALESCE((SELECT group_concat(t.name,'; ') FROM item_tag it JOIN tag t ON t.id=it.tag_id WHERE it.item_id=s.id),'')
+                COALESCE((SELECT group_concat(t.name,'; ') FROM item_tag it JOIN tag t ON t.id=it.tag_id WHERE it.item_id=s.id),''),
+                s.expires_on
          FROM item_status s
          WHERE ?1 IS NULL OR s.location_id IN (SELECT id FROM sub)
          ORDER BY s.id",
@@ -41,6 +42,7 @@ fn build_csv(c: &rusqlite::Connection, location_id: Option<i64>) -> Result<Vec<u
                 r.get::<_, String>(6)?,
                 r.get::<_, i64>(7)?,
                 r.get::<_, String>(8)?,
+                r.get::<_, Option<String>>(9)?,
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -56,6 +58,7 @@ fn build_csv(c: &rusqlite::Connection, location_id: Option<i64>) -> Result<Vec<u
             "checked_out_by",
             "location",
             "tags",
+            "expires_on",
         ])
         .map_err(|e| AppError::internal(e.to_string()))?;
     for row in rows {
@@ -70,6 +73,7 @@ fn build_csv(c: &rusqlite::Connection, location_id: Option<i64>) -> Result<Vec<u
                 cell(row.6),
                 cell(locations::path_text(c, row.7)?),
                 cell(row.8),
+                row.9.unwrap_or_default(),
             ])
             .map_err(|e| AppError::internal(e.to_string()))?;
     }
@@ -123,6 +127,8 @@ mod tests {
             .expect("apply schema");
         c.execute_batch(include_str!("../../migrations/0002_soft_delete_users.sql"))
             .expect("apply user migration");
+        c.execute_batch(include_str!("../../migrations/0003_item_expiration.sql"))
+            .expect("apply expiration migration");
         c.execute(
             "INSERT INTO user(name,role,password_hash) VALUES ('Alex','admin','hash')",
             [],
@@ -143,6 +149,11 @@ mod tests {
     #[test]
     fn location_export_includes_nested_items_and_full_box_paths() {
         let c = database();
+        c.execute(
+            "UPDATE item SET expires_on='2030-01-02' WHERE name='Hammer'",
+            [],
+        )
+        .expect("set item expiration");
         let bytes = build_csv(&c, Some(1)).expect("build location export");
         let mut reader = csv::Reader::from_reader(bytes.as_slice());
         let headers = reader.headers().expect("read CSV header");
@@ -158,6 +169,7 @@ mod tests {
                 "checked_out_by",
                 "location",
                 "tags",
+                "expires_on",
             ]
         );
         let rows = reader
@@ -167,6 +179,7 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(&rows[0][1], "Hammer");
         assert_eq!(&rows[0][7], "Garage");
+        assert_eq!(&rows[0][9], "2030-01-02");
         assert_eq!(&rows[1][1], "Wrench");
         assert_eq!(&rows[1][7], "Garage › Tool chest");
     }

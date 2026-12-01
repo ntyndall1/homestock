@@ -61,6 +61,11 @@
       </div>
 
       <label class="flex flex-col gap-1.5">
+        <span class="text-[12.5px] font-semibold text-ink-2">Expiration date <span class="font-normal text-ink-3">· optional</span></span>
+        <input name="expires_on" type="date" class="h-13 w-full rounded-btn border border-line-strong bg-surface px-3.5 text-base outline-none focus:border-accent">
+      </label>
+
+      <label class="flex flex-col gap-1.5">
         <span class="text-[12.5px] font-semibold text-ink-2">Tags</span>
         <input name="tags" value="{{ sticky_tags }}" placeholder="Comma separated, e.g. ppe, safety"
                class="h-13 w-full rounded-btn border border-line-strong bg-surface px-3.5 text-base outline-none focus:border-accent">
@@ -71,7 +76,7 @@
 
       <label class="flex flex-col gap-1.5">
         <span class="text-[12.5px] font-semibold text-ink-2">Notes <span class="font-normal text-ink-3">· optional</span></span>
-        <textarea name="notes" rows="3" placeholder="e.g. Expires 03/2027, spare set for the car"
+        <textarea name="notes" rows="3" placeholder="e.g. spare set for the car"
                   class="min-h-22 w-full rounded-btn border border-line-strong bg-surface px-3.5 py-3 text-base outline-none focus:border-accent"></textarea>
       </label>
     </form>

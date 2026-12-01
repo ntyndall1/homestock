@@ -2,11 +2,11 @@
 {% if !boxes.is_empty() %}
   <section class="flex flex-col gap-2.5">
     <h2 class="text-[11px] font-semibold uppercase tracking-[.08em] text-ink-3">Boxes inside · {{ boxes.len() }}</h2>
-    <div class="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))]">
+    <div data-view-boxes class="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))]">
       {% for b in boxes %}
-      <a href="/loc/{{ b.id }}" draggable="true" data-drag-loc="{{ b.id }}" data-drop-loc="{{ b.id }}"
+      <a href="/loc/{{ b.id }}" draggable="true" data-view-box data-drag-loc="{{ b.id }}" data-drop-loc="{{ b.id }}"
          class="relative flex items-center gap-3 p-2.5 pr-3 rounded-2xl border border-line bg-surface hover:border-line-strong hover:shadow-md">
-        <span class="relative size-13 shrink-0 rounded-xl overflow-hidden placeholder-stripes grid place-items-center text-[10px] text-ink-3">
+        <span data-view-photo class="relative size-13 shrink-0 rounded-xl overflow-hidden placeholder-stripes grid place-items-center text-[10px] text-ink-3">
           {% if let Some(p) = b.photo %}<img src="/{{ p }}" alt="" class="absolute inset-0 size-full object-cover" loading="lazy">{% else %}{{ b.kind }}{% endif %}
         </span>
         <span class="min-w-0 flex-1">
@@ -29,7 +29,7 @@
       Items · {{ group.items.len() }}
       {% endif %}
     </h2>
-    <div class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,156px),1fr))]">
+    <div data-view-items class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,156px),1fr))]">
       {% for it in group.items %}{% include "_item_card.html" %}{% endfor %}
     </div>
   </section>
@@ -41,8 +41,9 @@
     <div class="font-bold text-[17px]">{{ title }} is empty</div>
     <p class="max-w-[380px] text-ink-2 text-pretty">Add things one after another with Quick add, create a box inside it, or drag a box here from the sidebar.</p>
     <div class="mt-1.5 flex flex-wrap justify-center gap-2">
+      <button hx-get="/loc/{{ loc_id }}/new-box" hx-target="#sheet" data-sheet-history
+              class="h-11 px-4 rounded-btn border border-line-strong bg-surface font-medium whitespace-nowrap">Quick add box</button>
       <button hx-get="/loc/{{ loc_id }}/quick-add?scope={% if nested %}nested{% else %}level{% endif %}" hx-target="#sheet" class="h-11 px-4.5 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">Quick add items</button>
-      <button hx-get="/loc/{{ loc_id }}/new-box" hx-target="#sheet" class="h-11 px-4 rounded-btn border border-line-strong bg-surface font-medium whitespace-nowrap">Add a box inside</button>
     </div>
   </div>
 {% endif %}

@@ -88,11 +88,21 @@ pub async fn create(
     Query(_q): Query<QuickAddQuery>,
     mut mp: Multipart,
 ) -> Result<Html<String>, AppError> {
-    let (mut name, mut qty, mut unit, mut min_qty, mut tags, mut notes, mut photo_bytes) = (
+    let (
+        mut name,
+        mut qty,
+        mut unit,
+        mut min_qty,
+        mut expires_on,
+        mut tags,
+        mut notes,
+        mut photo_bytes,
+    ) = (
         String::new(),
         1i64,
         "pcs".to_string(),
         0i64,
+        String::new(),
         Vec::<String>::new(),
         String::new(),
         None::<Vec<u8>>,
@@ -128,6 +138,12 @@ pub async fn create(
                     .unwrap_or(0)
                     .max(0)
             }
+            "expires_on" => {
+                expires_on = field
+                    .text()
+                    .await
+                    .map_err(|e| AppError::bad(e.to_string()))?
+            }
             "tags" => {
                 tags = field
                     .text()
@@ -154,6 +170,8 @@ pub async fn create(
     if name.trim().is_empty() {
         return Err(AppError::bad("Item name is required"));
     }
+    let expires_on = (!expires_on.trim().is_empty()).then(|| expires_on.trim().to_string());
+    items::validate_expiration_date(expires_on.as_deref())?;
 
     // Resize + content-address off the async thread.
     let photo = match photo_bytes {
@@ -163,12 +181,13 @@ pub async fn create(
 
     let uid = u.id;
     let (id, qty_label, photo_ret, name_ret) = {
-        let (n, un, tg, nt, ph) = (
+        let (n, un, tg, nt, ph, expiry) = (
             name.clone(),
             unit.clone(),
             tags.clone(),
             notes.clone(),
             photo.clone(),
+            expires_on.clone(),
         );
         st.db
             .call(move |c| {
@@ -180,6 +199,7 @@ pub async fn create(
                         qty,
                         unit: &un,
                         min_qty,
+                        expires_on: expiry.as_deref(),
                         tags: &tg,
                         notes: Some(nt.as_str()),
                         photo: ph.as_deref(),

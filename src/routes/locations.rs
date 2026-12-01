@@ -82,6 +82,8 @@ pub struct ItemCard {
     pub name: String,
     pub qty_label: String,
     pub photo: Option<String>,
+    pub expires_soon: bool,
+    pub is_expired: bool,
     pub in_use: i64,
     pub is_low: bool,
     pub is_used_up: bool,
@@ -152,6 +154,8 @@ pub struct RootScopeToggle {
 pub struct NewLocation {
     pub parent_id: Option<i64>,
     pub parent_name: String,
+    pub create_another: bool,
+    pub selected_kind: String,
 }
 
 #[derive(Template)]
@@ -237,6 +241,8 @@ async fn load(st: &AppState, id: i64, nested: bool) -> Result<Loaded, AppError> 
                     name: r.name.clone(),
                     qty_label: format!("{} {}", r.qty, r.unit),
                     photo: r.photo.clone(),
+                    expires_soon: r.expires_soon,
+                    is_expired: r.is_expired,
                     in_use: r.in_use,
                     is_low: r.is_low(),
                     is_used_up: r.is_used_up(),
@@ -376,7 +382,10 @@ fn root_data(
     let rows = locations::child_box_stats(c, None)?;
     let mut groups = std::collections::BTreeMap::<(String, i64), (String, Vec<ItemCard>)>::new();
     for room in &rows {
-        for item in items::items_in(c, room.id, nested)? {
+        if !nested {
+            continue;
+        }
+        for item in items::items_in(c, room.id, true)? {
             let path = locations::path(c, item.location_id)?;
             let label = path
                 .into_iter()
@@ -390,6 +399,8 @@ fn root_data(
                 name: item.name,
                 qty_label: format!("{} {}", item.qty, item.unit),
                 photo: item.photo,
+                expires_soon: item.expires_soon,
+                is_expired: item.is_expired,
                 in_use: item.in_use,
                 is_low,
                 is_used_up,
@@ -481,6 +492,8 @@ pub async fn new_root(_user: CurrentUser) -> Result<Html<String>, AppError> {
         NewLocation {
             parent_id: None,
             parent_name: String::new(),
+            create_another: false,
+            selected_kind: "Room".into(),
         }
         .render()?,
     ))
@@ -490,48 +503,102 @@ pub async fn new_child(
     State(st): State<AppState>,
     _user: CurrentUser,
     Path(id): Path<i64>,
+    Query(q): Query<CreateLocationQuery>,
 ) -> Result<Html<String>, AppError> {
     let parent_name = st.db.call(move |c| Ok(locations::get(c, id)?.name)).await?;
     Ok(Html(
         NewLocation {
             parent_id: Some(id),
             parent_name,
+            create_another: q.create_another.is_some(),
+            selected_kind: "Box".into(),
         }
         .render()?,
     ))
+}
+
+#[derive(Deserialize, Default)]
+pub struct CreateLocationQuery {
+    pub create_another: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub struct CreateLocationForm {
     pub name: String,
     pub kind: Option<String>,
+    pub create_another: Option<String>,
 }
 
 pub async fn create_root(
     State(st): State<AppState>,
     _user: CurrentUser,
+    headers: HeaderMap,
     Form(f): Form<CreateLocationForm>,
-) -> Result<Redirect, AppError> {
+) -> Result<Response, AppError> {
     let kind = f.kind.unwrap_or_else(|| "Room".into());
     let id = st
         .db
         .call(move |c| locations::create(c, &f.name, &kind, None))
         .await?;
-    Ok(Redirect::to(&format!("/loc/{id}")))
+    if is_htmx(&headers) {
+        let mut response = Html(String::new()).into_response();
+        response.headers_mut().insert(
+            "HX-Redirect",
+            format!("/loc/{id}")
+                .parse()
+                .map_err(|e| AppError::internal(format!("invalid redirect header: {e}")))?,
+        );
+        Ok(response)
+    } else {
+        Ok(Redirect::to(&format!("/loc/{id}")).into_response())
+    }
 }
 
 pub async fn create_child(
     State(st): State<AppState>,
     _user: CurrentUser,
+    headers: HeaderMap,
+    cookies: CookieJar,
     Path(parent): Path<i64>,
     Form(f): Form<CreateLocationForm>,
-) -> Result<Redirect, AppError> {
+) -> Result<Response, AppError> {
+    let create_another = f.create_another.is_some();
     let kind = f.kind.unwrap_or_else(|| "Box".into());
+    let selected_kind = kind.clone();
     let id = st
         .db
         .call(move |c| locations::create(c, &f.name, &kind, Some(parent)))
         .await?;
-    Ok(Redirect::to(&format!("/loc/{id}")))
+    if create_another && is_htmx(&headers) {
+        let nested = nested_scope(None, &cookies);
+        let parent_name = st
+            .db
+            .call(move |c| Ok(locations::get(c, parent)?.name))
+            .await?;
+        let form = NewLocation {
+            parent_id: Some(parent),
+            parent_name,
+            create_another: true,
+            selected_kind,
+        }
+        .render()?;
+        let contents = contents_oob(&st, parent, nested).await?;
+        return Ok(Html(format!("{form}{contents}")).into_response());
+    }
+    if create_another {
+        Ok(Redirect::to(&format!("/loc/{parent}")).into_response())
+    } else if is_htmx(&headers) {
+        let mut response = Html(String::new()).into_response();
+        response.headers_mut().insert(
+            "HX-Redirect",
+            format!("/loc/{id}")
+                .parse()
+                .map_err(|e| AppError::internal(format!("invalid redirect header: {e}")))?,
+        );
+        Ok(response)
+    } else {
+        Ok(Redirect::to(&format!("/loc/{id}")).into_response())
+    }
 }
 
 pub async fn edit(
@@ -694,10 +761,14 @@ mod tests {
     use rusqlite::Connection;
 
     #[test]
-    fn root_items_include_nested_boxes_only_when_enabled() {
+    fn root_items_are_only_shown_in_nested_scope() {
         let c = Connection::open_in_memory().expect("open in-memory database");
         c.execute_batch(include_str!("../../migrations/0001_init.sql"))
             .expect("apply schema");
+        c.execute_batch(include_str!("../../migrations/0002_soft_delete_users.sql"))
+            .expect("apply user migration");
+        c.execute_batch(include_str!("../../migrations/0003_item_expiration.sql"))
+            .expect("apply expiration migration");
         c.execute(
             "INSERT INTO location(name,kind) VALUES ('Garage','Room')",
             [],
@@ -719,10 +790,10 @@ mod tests {
         )
         .expect("insert nested item");
 
-        let (_, direct_groups) = root_data(&c, false).expect("load room items");
-        assert_eq!(direct_groups.len(), 1);
-        assert_eq!(direct_groups[0].label, "Garage");
-        assert_eq!(direct_groups[0].items[0].name, "Loose item");
+        let (direct_boxes, direct_groups) = root_data(&c, false).expect("load room items");
+        assert_eq!(direct_boxes.len(), 1);
+        assert_eq!(direct_boxes[0].name, "Garage");
+        assert!(direct_groups.is_empty());
 
         let (_, nested_groups) = root_data(&c, true).expect("load nested items");
         assert_eq!(nested_groups.len(), 2);

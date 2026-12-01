@@ -46,7 +46,10 @@ pub fn router(state: AppState) -> Router {
             "/items/{id}",
             get(items::detail).delete(items::delete).post(items::delete),
         )
-        .route("/items/{id}/update", post(items::update))
+        .route(
+            "/items/{id}/update",
+            post(items::update).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
+        )
         .route("/items/{id}/delete", post(items::delete))
         .route("/items/{id}/checkout", post(items::checkout))
         .route("/items/{id}/move", post(items::move_item))

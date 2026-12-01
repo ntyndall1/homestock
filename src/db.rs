@@ -8,7 +8,7 @@ use std::{
 };
 
 // Keep this in sync with the highest PRAGMA user_version in migrations/.
-pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+pub const CURRENT_SCHEMA_VERSION: i64 = 3;
 
 /// Single connection behind a mutex. Every call runs on the blocking pool.
 /// For a 2–6 person household this is simpler and lighter than a pool,
@@ -70,6 +70,9 @@ fn migrate(conn: &Connection) -> Result<(), AppError> {
     }
     if v < 2 {
         conn.execute_batch(include_str!("../migrations/0002_soft_delete_users.sql"))?;
+    }
+    if v < 3 {
+        conn.execute_batch(include_str!("../migrations/0003_item_expiration.sql"))?;
     }
     Ok(())
 }
@@ -220,7 +223,20 @@ mod tests {
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .expect("read schema version");
         assert_eq!(deleted_at, None);
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
+        conn.execute(
+            "INSERT INTO location(name,kind) VALUES ('Pantry','Room')",
+            [],
+        )
+        .expect("insert location");
+        conn.execute("INSERT INTO item(name,location_id) VALUES ('Rice',1)", [])
+            .expect("insert item");
+        let expires_on: Option<String> = conn
+            .query_row("SELECT expires_on FROM item_status WHERE id=1", [], |row| {
+                row.get(0)
+            })
+            .expect("read new item expiration from status view");
+        assert_eq!(expires_on, None);
     }
 
     #[test]
@@ -249,7 +265,7 @@ mod tests {
                 .expect("lock migrated database")
                 .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
                 .expect("read migrated schema version");
-        assert_eq!(migrated_version, 2);
+        assert_eq!(migrated_version, 3);
 
         let backup_path: PathBuf = fs::read_dir(&dir)
             .expect("list test directory")
@@ -260,7 +276,7 @@ mod tests {
                     .file_name()
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| {
-                        name.contains(".pre-migration-v1-to-v2-") && name.ends_with(".sqlite3")
+                        name.contains(".pre-migration-v1-to-v3-") && name.ends_with(".sqlite3")
                     })
             })
             .expect("migration backup should exist");

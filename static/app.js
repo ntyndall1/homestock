@@ -9,10 +9,53 @@ document.addEventListener('click', e => {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 });
 
-function closeSheet() { document.getElementById('sheet').innerHTML = ''; history.replaceState(null, '', location.pathname + location.search.replace(/[?&]item=\d+/, '')); }
+function clearSheet() { document.getElementById('sheet').innerHTML = ''; history.replaceState(null, '', location.pathname + location.search.replace(/[?&]item=\d+/, '')); }
+function closeSheet() {
+  if (history.state?.homestockSheet) { history.back(); return; }
+  clearSheet();
+}
+window.addEventListener('popstate', clearSheet);
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-sheet-history]')) history.pushState({ ...history.state, homestockSheet: true }, '');
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); location.href = '/search'; }
+});
+document.addEventListener('click', e => {
+  const button = e.target.closest('[data-view-choice]');
+  if (!button) return;
+  const switcher = button.closest('[data-view-switcher]');
+  if (!switcher) return;
+  switcher.dataset.viewMode = button.dataset.viewChoice;
+  switcher.querySelectorAll('[data-view-choice]').forEach(choice => {
+    choice.setAttribute('aria-pressed', String(choice === button));
+  });
+});
+document.addEventListener('change', e => {
+  const input = e.target.closest('[data-photo-preview-input]');
+  if (!input?.files?.[0]) return;
+  const previews = (input.dataset.previewTargets ?? input.dataset.previewTarget ?? '')
+    .split(/\s+/)
+    .map(id => document.getElementById(id))
+    .filter(Boolean);
+  if (!previews.length) return;
+  if (input.dataset.objectUrl) URL.revokeObjectURL(input.dataset.objectUrl);
+  input.dataset.objectUrl = URL.createObjectURL(input.files[0]);
+  previews.forEach(preview => {
+    preview.src = input.dataset.objectUrl;
+    preview.hidden = false;
+  });
+});
+document.addEventListener('htmx:afterRequest', e => {
+  if (!e.detail.successful || !e.target.matches('#qa-form')) return;
+  const contents = document.getElementById('contents');
+  if (!contents) return;
+  const locId = contents.dataset.currentLoc;
+  const formUrl = new URL(e.target.action, location.href);
+  const scope = formUrl.searchParams.get('scope');
+  const url = `/loc/${locId}/contents${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`;
+  htmx.ajax('GET', url, { target: '#contents', swap: 'innerHTML' });
 });
 
 // Errors: htmx 2 skips 4xx/5xx swaps by default; let the server's toast (HX-Retarget: #toast) through.

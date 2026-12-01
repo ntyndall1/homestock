@@ -1,13 +1,14 @@
 use crate::{
     auth::CurrentUser,
     error::{html_escape, AppError},
+    photos,
     repo::{items, locations},
     routes::locations as location_routes,
     AppState,
 };
 use askama::Template;
 use axum::{
-    extract::{Form, Path, State},
+    extract::{Form, Multipart, Path, State},
     http::HeaderMap,
     response::{Html, IntoResponse, Redirect, Response},
 };
@@ -27,6 +28,8 @@ pub struct Detail {
     pub notes: String,
     pub location: String,
     pub location_id: i64,
+    pub photo: Option<String>,
+    pub expires_on: String,
     pub tags: String,
     pub people: Vec<Person>,
     pub destinations: Vec<Destination>,
@@ -66,14 +69,14 @@ pub async fn detail(
     let (detail, location, tags, people, destinations) = st.db.call(move |c| {
         let detail = c.query_row(
             "SELECT i.name, i.qty, i.qty - COALESCE((SELECT SUM(qty) FROM checkout WHERE item_id=i.id),0),
-                    i.unit, i.min_qty, COALESCE(i.notes,''), i.location_id,
+                    i.unit, i.min_qty, COALESCE(i.notes,''), i.location_id, i.photo, COALESCE(i.expires_on,''),
                     COALESCE((SELECT group_concat(t.name, ', ') FROM item_tag it JOIN tag t ON t.id=it.tag_id WHERE it.item_id=i.id),'')
              FROM item i WHERE i.id=?1",
             [id], |r| Ok((r.get::<_,String>(0)?, r.get::<_,i64>(1)?, r.get::<_,i64>(2)?,
-                          r.get::<_,String>(3)?, r.get::<_,i64>(4)?, r.get::<_,String>(5)?, r.get::<_,i64>(6)?, r.get::<_,String>(7)?)),
+                          r.get::<_,String>(3)?, r.get::<_,i64>(4)?, r.get::<_,String>(5)?, r.get::<_,i64>(6)?, r.get::<_,Option<String>>(7)?, r.get::<_,String>(8)?, r.get::<_,String>(9)?)),
         ).optional()?.ok_or(AppError::NotFound)?;
         let location = locations::path_text(c, detail.6)?;
-        let tags = detail.7.clone();
+        let tags = detail.9.clone();
         let mut stmt = c.prepare_cached("SELECT id,name FROM user WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE")?;
         let people = stmt.query_map([], |r| Ok(Person { id: r.get(0)?, name: r.get(1)? }))?.collect::<Result<Vec<_>, _>>()?;
         let mut stmt = c.prepare_cached("SELECT id,name FROM location ORDER BY name COLLATE NOCASE")?;
@@ -90,6 +93,8 @@ pub async fn detail(
         notes: detail.5,
         location,
         location_id: detail.6,
+        photo: detail.7,
+        expires_on: detail.8,
         tags,
         people,
         destinations,
@@ -100,39 +105,139 @@ pub async fn detail(
     Ok(Html(ItemPage { user, detail }.render()?).into_response())
 }
 
-#[derive(Deserialize)]
-pub struct UpdateForm {
-    name: String,
-    qty: i64,
-    unit: String,
-    min_qty: i64,
-    notes: String,
-    tags: String,
-}
-
 pub async fn update(
     State(st): State<AppState>,
     _user: CurrentUser,
     Path(id): Path<i64>,
-    Form(f): Form<UpdateForm>,
+    mut mp: Multipart,
 ) -> Result<Redirect, AppError> {
-    if f.name.trim().is_empty() {
+    let (
+        mut name,
+        mut qty,
+        mut unit,
+        mut min_qty,
+        mut expires_on,
+        mut notes,
+        mut tags,
+        mut photo_bytes,
+    ) = (
+        None::<String>,
+        None::<i64>,
+        None::<String>,
+        None::<i64>,
+        None::<String>,
+        None::<String>,
+        None::<String>,
+        None::<Vec<u8>>,
+    );
+    while let Some(field) = mp
+        .next_field()
+        .await
+        .map_err(|e| AppError::bad(e.to_string()))?
+    {
+        let field_name = field.name().unwrap_or("").to_string();
+        match field_name.as_str() {
+            "photo" => {
+                let bytes = field
+                    .bytes()
+                    .await
+                    .map_err(|e| AppError::bad(e.to_string()))?;
+                if !bytes.is_empty() {
+                    photo_bytes = Some(bytes.to_vec());
+                }
+            }
+            "name" => {
+                name = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| AppError::bad(e.to_string()))?,
+                )
+            }
+            "qty" => {
+                qty = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| AppError::bad(e.to_string()))?
+                        .parse()
+                        .map_err(|_| AppError::bad("Quantity must be a whole number"))?,
+                )
+            }
+            "unit" => {
+                unit = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| AppError::bad(e.to_string()))?,
+                )
+            }
+            "min_qty" => {
+                min_qty = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| AppError::bad(e.to_string()))?
+                        .parse()
+                        .map_err(|_| AppError::bad("Low-stock alert must be a whole number"))?,
+                )
+            }
+            "expires_on" => {
+                expires_on = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| AppError::bad(e.to_string()))?,
+                )
+            }
+            "notes" => {
+                notes = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| AppError::bad(e.to_string()))?,
+                )
+            }
+            "tags" => {
+                tags = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| AppError::bad(e.to_string()))?,
+                )
+            }
+            _ => {}
+        }
+    }
+    let name = name.ok_or_else(|| AppError::bad("Item name is required"))?;
+    let qty = qty.ok_or_else(|| AppError::bad("Quantity is required"))?;
+    let unit = unit.ok_or_else(|| AppError::bad("Unit is required"))?;
+    let min_qty = min_qty.ok_or_else(|| AppError::bad("Low-stock alert is required"))?;
+    let expires_on = expires_on.ok_or_else(|| AppError::bad("Expiration date is required"))?;
+    let notes = notes.ok_or_else(|| AppError::bad("Notes are required"))?;
+    let tags = tags.ok_or_else(|| AppError::bad("Tags are required"))?;
+    if name.trim().is_empty() {
         return Err(AppError::bad("Item name is required"));
     }
-    if f.unit.trim().is_empty() {
+    if unit.trim().is_empty() {
         return Err(AppError::bad("Unit is required"));
     }
-    let tags = f
-        .tags
+    let expires_on = (!expires_on.trim().is_empty()).then(|| expires_on.trim().to_string());
+    items::validate_expiration_date(expires_on.as_deref())?;
+    let tags = tags
         .split(',')
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>();
+    let photo = match photo_bytes {
+        Some(bytes) => Some(photos::store(st.cfg.data_dir.join("photos"), bytes).await?),
+        None => None,
+    };
     let location_id = st.db.call(move |c| {
         let tx = c.transaction()?;
         let location_id: i64 = tx.query_row("SELECT location_id FROM item WHERE id=?1",[id],|r|r.get(0))?;
-        tx.execute("UPDATE item SET name=?2, qty=?3, unit=?4, min_qty=?5, notes=?6, updated_at=unixepoch() WHERE id=?1",
-            params![id, f.name.trim(), f.qty.max(0), f.unit.trim(), f.min_qty.max(0), f.notes.trim()])?;
+        tx.execute("UPDATE item SET name=?2, qty=?3, unit=?4, min_qty=?5, notes=?6, expires_on=?7, photo=COALESCE(?8,photo), updated_at=unixepoch() WHERE id=?1",
+            params![id, name.trim(), qty.max(0), unit.trim(), min_qty.max(0), notes.trim(), expires_on, photo])?;
         items::set_tags(&tx, id, &tags)?;
         items::reindex(&tx, &[id])?;
         tx.commit()?;

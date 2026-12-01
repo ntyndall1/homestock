@@ -9,6 +9,8 @@ pub struct ItemRow {
     pub qty: i64,
     pub unit: String,
     pub min_qty: i64,
+    pub expires_soon: bool,
+    pub is_expired: bool,
     pub photo: Option<String>,
     pub in_use: i64,
     pub tags: Vec<String>,
@@ -31,6 +33,7 @@ pub struct NewItem<'a> {
     pub qty: i64,
     pub unit: &'a str,
     pub min_qty: i64,
+    pub expires_on: Option<&'a str>,
     pub tags: &'a [String],
     pub notes: Option<&'a str>,
     pub photo: Option<&'a str>,
@@ -46,6 +49,8 @@ pub fn items_in(c: &Connection, loc: i64, nested: bool) -> Result<Vec<ItemRow>, 
     };
     let sql = format!(
         "SELECT i.id, i.name, i.location_id, i.qty, i.unit, i.min_qty, i.photo,
+                COALESCE(i.expires_on >= date('now','localtime') AND i.expires_on <= date('now','localtime','+30 days'), 0),
+                COALESCE(i.expires_on < date('now','localtime'), 0),
                 COALESCE((SELECT SUM(qty) FROM checkout WHERE item_id = i.id), 0),
                 COALESCE((SELECT group_concat(t.name, ',') FROM item_tag it JOIN tag t ON t.id = it.tag_id
                           WHERE it.item_id = i.id), '')
@@ -53,7 +58,7 @@ pub fn items_in(c: &Connection, loc: i64, nested: bool) -> Result<Vec<ItemRow>, 
          ORDER BY i.qty = 0, i.name COLLATE NOCASE");
     let mut st = c.prepare_cached(&sql)?;
     let rows = st.query_map([loc], |r| {
-        let tags: String = r.get(8)?;
+        let tags: String = r.get(10)?;
         Ok(ItemRow {
             id: r.get(0)?,
             name: r.get(1)?,
@@ -62,7 +67,9 @@ pub fn items_in(c: &Connection, loc: i64, nested: bool) -> Result<Vec<ItemRow>, 
             unit: r.get(4)?,
             min_qty: r.get(5)?,
             photo: r.get(6)?,
-            in_use: r.get(7)?,
+            expires_soon: r.get(7)?,
+            is_expired: r.get(8)?,
+            in_use: r.get(9)?,
             tags: tags
                 .split(',')
                 .filter(|s| !s.is_empty())
@@ -78,10 +85,11 @@ pub fn create(c: &mut Connection, n: NewItem, user_id: i64) -> Result<i64, AppEr
     if name.is_empty() {
         return Err(AppError::bad("Item name is required"));
     }
+    validate_expiration_date(n.expires_on)?;
     let tx = c.transaction()?;
     tx.execute(
-        "INSERT INTO item(name, location_id, qty, unit, min_qty, notes, photo) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![name, n.location_id, n.qty.max(0), n.unit.trim(), n.min_qty.max(0), n.notes.filter(|s| !s.trim().is_empty()), n.photo])?;
+        "INSERT INTO item(name, location_id, qty, unit, min_qty, notes, photo, expires_on) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![name, n.location_id, n.qty.max(0), n.unit.trim(), n.min_qty.max(0), n.notes.filter(|s| !s.trim().is_empty()), n.photo, n.expires_on])?;
     let id = tx.last_insert_rowid();
     set_tags(&tx, id, n.tags)?;
     // Remember the box for the next Quick add (the “locked breadcrumb”).
@@ -92,6 +100,43 @@ pub fn create(c: &mut Connection, n: NewItem, user_id: i64) -> Result<i64, AppEr
     reindex(&tx, &[id])?;
     tx.commit()?;
     Ok(id)
+}
+
+pub fn validate_expiration_date(value: Option<&str>) -> Result<(), AppError> {
+    let Some(value) = value.filter(|value| !value.is_empty()) else {
+        return Ok(());
+    };
+    let bytes = value.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[..4].iter().all(|byte| byte.is_ascii_digit())
+        || !bytes[5..7].iter().all(|byte| byte.is_ascii_digit())
+        || !bytes[8..].iter().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AppError::bad("Expiration date must be a valid date"));
+    }
+    let year: u32 = value[..4]
+        .parse()
+        .map_err(|_| AppError::bad("Expiration date must be a valid date"))?;
+    let month: u32 = value[5..7]
+        .parse()
+        .map_err(|_| AppError::bad("Expiration date must be a valid date"))?;
+    let day: u32 = value[8..]
+        .parse()
+        .map_err(|_| AppError::bad("Expiration date must be a valid date"))?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let last_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    if year == 0 || day == 0 || day > last_day {
+        return Err(AppError::bad("Expiration date must be a valid date"));
+    }
+    Ok(())
 }
 
 pub fn set_tags(c: &Connection, item_id: i64, tags: &[String]) -> Result<(), AppError> {
@@ -129,7 +174,16 @@ fn relocate(c: &Connection, id: i64, to: i64) -> Result<i64, AppError> {
         )?;
         return Ok(id);
     };
-    c.execute("UPDATE item SET qty = qty + (SELECT qty FROM item WHERE id = ?1), updated_at = unixepoch() WHERE id = ?2", params![id, dest])?;
+    c.execute(
+        "UPDATE item SET qty = qty + (SELECT qty FROM item WHERE id = ?1),
+               expires_on = CASE
+                 WHEN expires_on IS NULL THEN (SELECT expires_on FROM item WHERE id = ?1)
+                 WHEN (SELECT expires_on FROM item WHERE id = ?1) IS NULL THEN expires_on
+                 ELSE min(expires_on, (SELECT expires_on FROM item WHERE id = ?1))
+               END,
+               updated_at = unixepoch() WHERE id = ?2",
+        params![id, dest],
+    )?;
     c.execute("INSERT OR IGNORE INTO item_tag(item_id, tag_id) SELECT ?2, tag_id FROM item_tag WHERE item_id = ?1", params![id, dest])?;
     c.execute(
         "UPDATE OR IGNORE shop SET item_id = ?2 WHERE item_id = ?1",
@@ -144,14 +198,20 @@ fn relocate(c: &Connection, id: i64, to: i64) -> Result<i64, AppError> {
 fn add_or_merge(c: &Connection, src: i64, to: i64, n: i64) -> Result<i64, AppError> {
     if let Some(id) = same_item_at(c, src, to)? {
         c.execute(
-            "UPDATE item SET qty = qty + ?2, updated_at = unixepoch() WHERE id = ?1",
-            params![id, n],
+            "UPDATE item SET qty = qty + ?2,
+               expires_on = CASE
+                 WHEN expires_on IS NULL THEN (SELECT expires_on FROM item WHERE id = ?3)
+                 WHEN (SELECT expires_on FROM item WHERE id = ?3) IS NULL THEN expires_on
+                 ELSE min(expires_on, (SELECT expires_on FROM item WHERE id = ?3))
+               END,
+               updated_at = unixepoch() WHERE id = ?1",
+            params![id, n, src],
         )?;
         return Ok(id);
     }
     c.execute(
-        "INSERT INTO item(name, notes, location_id, qty, unit, min_qty, photo)
-         SELECT name, notes, ?2, ?3, unit, min_qty, photo FROM item WHERE id = ?1",
+        "INSERT INTO item(name, notes, location_id, qty, unit, min_qty, photo, expires_on)
+         SELECT name, notes, ?2, ?3, unit, min_qty, photo, expires_on FROM item WHERE id = ?1",
         params![src, to, n],
     )?;
     let id = c.last_insert_rowid();
@@ -323,6 +383,8 @@ mod tests {
             .expect("apply schema");
         c.execute_batch(include_str!("../../migrations/0002_soft_delete_users.sql"))
             .expect("apply user soft-delete migration");
+        c.execute_batch(include_str!("../../migrations/0003_item_expiration.sql"))
+            .expect("apply expiration migration");
         c.execute(
             "INSERT INTO user(name,role,password_hash) VALUES ('Jamie','admin','hash')",
             [],
@@ -344,6 +406,103 @@ mod tests {
         )
         .expect("insert item");
         c
+    }
+
+    #[test]
+    fn expiration_dates_require_a_real_iso_calendar_date() {
+        assert!(validate_expiration_date(None).is_ok());
+        assert!(validate_expiration_date(Some("")).is_ok());
+        assert!(validate_expiration_date(Some("2028-02-29")).is_ok());
+        assert!(validate_expiration_date(Some("2027-02-29")).is_err());
+        assert!(validate_expiration_date(Some("2027-13-01")).is_err());
+        assert!(validate_expiration_date(Some("2027-1-01")).is_err());
+    }
+
+    #[test]
+    fn expiration_warning_state_uses_local_today_and_thirty_day_window() {
+        let c = database();
+        c.execute(
+            "UPDATE item SET expires_on=date('now','localtime','-1 day') WHERE id=1",
+            [],
+        )
+        .expect("set expired date");
+        c.execute(
+            "INSERT INTO item(name,location_id,expires_on) VALUES
+             ('Today',1,date('now','localtime')),
+             ('Boundary',1,date('now','localtime','+30 days')),
+             ('Later',1,date('now','localtime','+31 days'))",
+            [],
+        )
+        .expect("insert expiring items");
+
+        let rows = items_in(&c, 1, false).expect("load items");
+        let expired = rows
+            .iter()
+            .find(|row| row.name == "Batteries")
+            .expect("find expired item");
+        let today = rows
+            .iter()
+            .find(|row| row.name == "Today")
+            .expect("find item expiring today");
+        let boundary = rows
+            .iter()
+            .find(|row| row.name == "Boundary")
+            .expect("find item at warning boundary");
+        let later = rows
+            .iter()
+            .find(|row| row.name == "Later")
+            .expect("find item outside warning window");
+        assert!(expired.is_expired);
+        assert!(!expired.expires_soon);
+        assert!(today.expires_soon);
+        assert!(boundary.expires_soon);
+        assert!(!later.expires_soon);
+        assert!(!later.is_expired);
+    }
+
+    #[test]
+    fn split_preserves_expiration_and_merge_keeps_earliest_known_date() {
+        let mut c = database();
+        c.execute("UPDATE item SET expires_on='2030-01-10' WHERE id=1", [])
+            .expect("set source expiration");
+        move_item(&mut c, 1, 2, Some(3)).expect("split item to destination");
+
+        let split_date: String = c
+            .query_row("SELECT expires_on FROM item WHERE location_id=2", [], |r| {
+                r.get(0)
+            })
+            .expect("read split expiration");
+        assert_eq!(split_date, "2030-01-10");
+
+        c.execute("UPDATE item SET expires_on='2030-02-10' WHERE id=2", [])
+            .expect("set later destination expiration");
+        move_item(&mut c, 1, 2, None).expect("merge remaining item");
+        let merged_date: String = c
+            .query_row("SELECT expires_on FROM item WHERE location_id=2", [], |r| {
+                r.get(0)
+            })
+            .expect("read merged expiration");
+        assert_eq!(merged_date, "2030-01-10");
+    }
+
+    #[test]
+    fn partial_move_merge_keeps_earliest_known_expiration() {
+        let mut c = database();
+        c.execute("UPDATE item SET expires_on='2030-01-10' WHERE id=1", [])
+            .expect("set source expiration");
+        add_kitchen_batteries(&c, 3);
+        c.execute("UPDATE item SET expires_on='2030-02-10' WHERE id=2", [])
+            .expect("set destination expiration");
+
+        move_item(&mut c, 1, 2, Some(2)).expect("partially move into same-name item");
+
+        let (qty, expires_on): (i64, String) = c
+            .query_row("SELECT qty,expires_on FROM item WHERE id=2", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .expect("read merged item");
+        assert_eq!(qty, 5);
+        assert_eq!(expires_on, "2030-01-10");
     }
 
     #[test]

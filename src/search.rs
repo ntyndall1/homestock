@@ -7,6 +7,8 @@ pub enum Status {
     InUse,
     Low,
     UsedUp,
+    ExpiringSoon,
+    Expired,
 }
 
 #[derive(Debug)]
@@ -14,6 +16,9 @@ pub struct Hit {
     pub id: i64,
     pub name: String,
     pub path: String,
+    pub photo: Option<String>,
+    pub expires_soon: bool,
+    pub is_expired: bool,
     pub qty: i64,
     pub unit: String,
     pub is_low: bool,
@@ -104,10 +109,19 @@ pub fn search(
         Some(Status::InUse) => where_.push("s.in_use > 0".into()),
         Some(Status::Low) => where_.push("s.is_low".into()),
         Some(Status::UsedUp) => where_.push("s.is_used_up".into()),
+        Some(Status::ExpiringSoon) => where_.push(
+            "s.expires_on >= date('now','localtime')
+             AND s.expires_on <= date('now','localtime','+30 days')"
+                .into(),
+        ),
+        Some(Status::Expired) => where_.push("s.expires_on < date('now','localtime')".into()),
         None => {}
     }
     let sql = format!(
-        "SELECT s.id, s.name, f.path, s.qty, s.unit, s.is_low, s.is_used_up,
+        "SELECT s.id, s.name, f.path, s.photo,
+                COALESCE(s.expires_on >= date('now','localtime') AND s.expires_on <= date('now','localtime','+30 days'), 0),
+                COALESCE(s.expires_on < date('now','localtime'), 0),
+                s.qty, s.unit, s.is_low, s.is_used_up,
                 f.name || ' ' || f.notes || ' ' || f.tags || ' ' || f.path
          FROM item_fts f JOIN item_status s ON s.id = f.rowid
          {} LIMIT 400",
@@ -125,13 +139,16 @@ pub fn search(
                 id: r.get(0)?,
                 name: r.get(1)?,
                 path: r.get(2)?,
-                qty: r.get(3)?,
-                unit: r.get(4)?,
-                is_low: r.get(5)?,
-                is_used_up: r.get(6)?,
+                photo: r.get(3)?,
+                expires_soon: r.get(4)?,
+                is_expired: r.get(5)?,
+                qty: r.get(6)?,
+                unit: r.get(7)?,
+                is_low: r.get(8)?,
+                is_used_up: r.get(9)?,
                 score: 0,
             },
-            r.get::<_, String>(7)?,
+            r.get::<_, String>(10)?,
         ))
     })?;
 
@@ -165,4 +182,56 @@ pub fn search(
     });
     hits.truncate(limit);
     Ok(hits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{search, Status};
+    use rusqlite::Connection;
+
+    fn database() -> Connection {
+        let c = Connection::open_in_memory().expect("open in-memory database");
+        c.execute_batch(include_str!("../migrations/0001_init.sql"))
+            .expect("apply schema");
+        c.execute_batch(include_str!("../migrations/0002_soft_delete_users.sql"))
+            .expect("apply user migration");
+        c.execute_batch(include_str!("../migrations/0003_item_expiration.sql"))
+            .expect("apply expiration migration");
+        c.execute(
+            "INSERT INTO location(name,kind) VALUES ('Pantry','Room')",
+            [],
+        )
+        .expect("insert location");
+        c.execute_batch(
+            "INSERT INTO item(name,location_id,expires_on) VALUES
+             ('Expired',1,date('now','localtime','-1 day')),
+             ('Today',1,date('now','localtime')),
+             ('Soon',1,date('now','localtime','+30 days')),
+             ('Later',1,date('now','localtime','+31 days'));",
+        )
+        .expect("insert items");
+        crate::repo::items::reindex(&c, &[1, 2, 3, 4]).expect("index items");
+        c
+    }
+
+    #[test]
+    fn expiration_filters_include_today_and_thirty_day_boundary() {
+        let c = database();
+        let soon =
+            search(&c, "", &[], Some(Status::ExpiringSoon), 100).expect("search expiring items");
+        let soon_names: Vec<_> = soon.iter().map(|hit| hit.name.as_str()).collect();
+        assert_eq!(soon_names, ["Soon", "Today"]);
+        assert!(soon.iter().all(|hit| hit.expires_soon && !hit.is_expired));
+
+        let expired =
+            search(&c, "", &[], Some(Status::Expired), 100).expect("search expired items");
+        assert_eq!(
+            expired
+                .iter()
+                .map(|hit| hit.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Expired"]
+        );
+        assert!(expired[0].is_expired && !expired[0].expires_soon);
+    }
 }

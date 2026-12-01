@@ -13,7 +13,12 @@
       <button hx-get="/loc/new" hx-target="#sheet" class="h-11 px-4 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">+ Add room</button>
     </div>
   </header>
-  {% if !boxes.is_empty() %}<div id="root-scope-toggle">{% include "_root_scope_toggle.html" %}</div>{% endif %}
-  <div id="root-contents">{% include "_root_contents.html" %}</div>
+  <div data-view-switcher data-view-mode="list" class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+      {% if !boxes.is_empty() %}<div id="root-scope-toggle">{% include "_root_scope_toggle.html" %}</div>{% endif %}
+      <div class="ml-auto">{% include "_view_toggle.html" %}</div>
+    </div>
+    <div id="root-contents">{% include "_root_contents.html" %}</div>
+  </div>
 </div>
 {% endblock %}

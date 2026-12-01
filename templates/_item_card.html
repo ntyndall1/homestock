@@ -1,13 +1,16 @@
-<article draggable="true" data-drag-item="{{ it.id }}"
+<article draggable="true" data-view-item data-drag-item="{{ it.id }}"
          hx-get="/items/{{ it.id }}" hx-target="#sheet" hx-push-url="?item={{ it.id }}"
          class="flex flex-col overflow-hidden rounded-card border border-line bg-surface cursor-pointer hover:border-line-strong hover:shadow-md {% if it.is_used_up %}opacity-70{% endif %}">
-  <div class="relative aspect-[4/3] placeholder-stripes grid place-items-center text-[11px] text-ink-3">
+  <div data-view-photo class="relative aspect-[4/3] placeholder-stripes grid place-items-center text-[11px] text-ink-3">
     {% if let Some(p) = it.photo %}<img src="/{{ p }}" alt="" class="absolute inset-0 size-full object-cover" loading="lazy">{% else %}item photo{% endif %}
     <span class="absolute left-2.5 top-2.5 rounded-full bg-surface px-2.5 py-1 text-[12.5px] font-bold tabular-nums shadow-sm">{{ it.qty_label }}</span>
   </div>
-  <div class="flex flex-1 flex-col gap-1.5 px-3 pb-3 pt-2.5">
+  <div data-view-item-content class="flex flex-1 flex-col gap-1.5 px-3 pb-3 pt-2.5">
     <h3 class="font-semibold leading-snug">{{ it.name }}</h3>
+    <span data-view-qty-list class="rounded-full bg-surface-2 px-2.5 py-1 text-sm font-bold tabular-nums whitespace-nowrap">{{ it.qty_label }}</span>
     <div class="mt-auto flex flex-wrap gap-1">
+      {% if it.is_expired %}<span title="Expired" aria-label="Expired" class="rounded-full bg-gone-soft px-2 py-0.5 text-[11px] font-semibold text-gone">! Expired</span>
+      {% else if it.expires_soon %}<span title="Expires within 30 days" aria-label="Expires within 30 days" class="rounded-full bg-low-soft px-2 py-0.5 text-[11px] font-semibold text-low">◷ Expires soon</span>{% endif %}
       {% if it.in_use > 0 %}<span class="rounded-full bg-use-soft text-use px-2 py-0.5 text-[11px] font-semibold">{{ it.in_use }} in use</span>{% endif %}
       {% if it.is_low %}<span class="rounded-full bg-low-soft text-low px-2 py-0.5 text-[11px] font-semibold">Low stock</span>{% endif %}
       {% if it.is_used_up %}<span class="rounded-full bg-gone-soft text-gone px-2 py-0.5 text-[11px] font-semibold">Used up</span>{% endif %}

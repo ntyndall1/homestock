@@ -36,7 +36,8 @@ homestock/
 ├── config.local.example.toml  # for cargo run; deploy/config.example.toml for installs
 ├── migrations/
 │   ├── 0001_init.sql           # executed at startup (user_version gate)
-│   └── 0002_soft_delete_users.sql # retains removed accounts and reserves names
+│   ├── 0002_soft_delete_users.sql # retains removed accounts and reserves names
+│   └── 0003_item_expiration.sql  # optional item expiration date
 ├── styles/
 │   └── input.css               # Tailwind v4 @theme tokens (from DESIGN.md tokens)
 ├── static/                     # embedded or served from disk
@@ -87,6 +88,7 @@ The full SQL is in `migrations/` (`0001_init.sql` onward). Decisions:
 - **Adjacency list + recursive CTE** rather than a closure table. A household has hundreds to low thousands of locations, and a recursive CTE over an indexed `parent_id` returns in microseconds. Moving a box (with everything inside) is then a **single-row UPDATE**. With a closure table it would mean rewriting every ancestor/descendant pair. Cycles are rejected in the move transaction.
 - Time is stored as unix seconds (`INTEGER`, `unixepoch()`), so no date crate is needed in queries.
 - `item.notes` is the only free-text field (Quick add + item detail). There is no separate description field.
+- `item.expires_on` is an optional ISO calendar date shared by all units in the record. A split copies it; a merge retains the earliest known date.
 - `checkout` rows are deleted on return. No history table, per the owner's requirement.
 - `shop` is a real table. The design needs To buy / Bought / Put away and free-text entries. The **Low stock** and **Used up** tabs are dynamic views over `item`.
 - `user.theme` (`light|dark|system`) is persisted **per user**. `user.last_location_id` is the remembered Quick-add box.
@@ -109,7 +111,7 @@ The full SQL is in `migrations/` (`0001_init.sql` onward). Decisions:
 1. Tokenise the query (lowercase, split on whitespace, strip `#`).
 2. **Candidates:** for tokens ≥ 3 chars, OR together their trigrams in an FTS5 MATCH (`"bat" OR "ate" OR "ter" …`), limit 400. For shorter tokens, use `LIKE '%x%'` on `name`/`tags` (fast at this size). For an empty query with filters, all items.
 3. **Re-rank in Rust:** split name, notes, tags and path into words. Every token must hit a word: prefix 4 / substring 3 / Levenshtein ≤1 (len ≥ 4) or ≤2 (len ≥ 6) → 2. Sort by score, then name.
-4. Apply tag and status filters (`in_use`, `low`, `used`) in SQL on the candidate join.
+4. Apply tag and status filters (`in_use`, `low`, `used`, `expiring`, `expired`) in SQL on the candidate join. “Expiring” means today through 30 days from today; “expired” means before today.
 5. HTMX: `hx-get="/search/results" hx-trigger="input changed delay:300ms, search" hx-indicator="#search-skeleton"`.
 
 ## 6. Backups (see `src/backup.rs`)
@@ -118,7 +120,7 @@ The full SQL is in `migrations/` (`0001_init.sql` onward). Decisions:
 - The backup task keeps its **own read connection** and polls `PRAGMA data_version`. That value changes whenever *another* connection commits, so it is a free “dirty” flag with no app bookkeeping.
 - The task captures an initial `data_version` baseline at startup. Opening/restarting the app by itself does not count as a database change; only commits after the baseline mark it dirty.
 - Every 60 s a backup runs when **dirty AND idle ≥ `idle_secs` (default 300) AND since-last ≥ `min_interval_secs` (1800)**. It also runs when **dirty AND since-last ≥ `max_interval_secs` (86400)**, even if the app is busy. On graceful shutdown, it runs immediately only if the database is dirty.
-- **Schema version:** SQLite's `PRAGMA user_version` is the schema version, currently `2`. Each migration sets it to its new version. On startup, if an existing database is behind the application schema, the app creates and integrity-checks an SQLite online backup next to the database (named `*.pre-migration-v<old>-to-v<new>-<timestamp>.sqlite3`) before applying any migration. If the backup cannot be completed and verified, startup stops before migration. New databases are initialized without a pre-migration backup.
+- **Schema version:** SQLite's `PRAGMA user_version` is the schema version, currently `3`. Each migration sets it to its new version. On startup, if an existing database is behind the application schema, the app creates and integrity-checks an SQLite online backup next to the database (named `*.pre-migration-v<old>-to-v<new>-<timestamp>.sqlite3`) before applying any migration. If the backup cannot be completed and verified, startup stops before migration. New databases are initialized without a pre-migration backup.
 - **Local pending backups:** the app writes a complete online SQLite backup under `data_dir/staging`, verifies it with `PRAGMA quick_check`, and keeps the newest three pending copies. This is independent of NAS availability, so Docker and Homestock can start normally.
 - **NAS sync:** a separate LXC systemd timer checks the backup mount and sentinel every five minutes. It copies completed pending files to a temporary NAS filename, syncs and renames them, then removes the local pending copy. If the NAS is unavailable, pending files remain locally; when three are already queued, the oldest is pruned as a new one is created.
 - **Photos and retention:** the sync timer copies missing content-addressed `photos/*.jpg` and prunes NAS database backups to the newest 48. The mount check and sentinel are enforced by the LXC-side sync process, not by the app container.
@@ -167,7 +169,7 @@ HTMX conventions:
 ## 8. Front-end behaviour notes
 
 - **Theme:** `<html data-theme="{{ user.theme }}">` is rendered by the server. The toggle does `hx-post="/me/theme"` and flips the attribute immediately in JS. Before login, use `prefers-color-scheme`. *(This replaces the DESIGN.md localStorage note.)*
-- **Quick add (variant A):** the form posts multipart, so photo, name, qty, unit, min_qty, tags, keep_tags and notes all go in one request. On success the client:
+- **Quick add (variant A):** the form posts multipart, so photo, name, qty, unit, min_qty, expires_on, tags, keep_tags and notes all go in one request. On success the client:
   - resets name, qty, photo, min and notes;
   - keeps the tags if keep_tags is ticked;
   - refocuses the name field.

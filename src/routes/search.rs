@@ -38,6 +38,8 @@ pub async fn index(
         "in-use" => Some(Status::InUse),
         "low" => Some(Status::Low),
         "used" => Some(Status::UsedUp),
+        "expiring" => Some(Status::ExpiringSoon),
+        "expired" => Some(Status::Expired),
         _ => None,
     };
     let query_db = query.clone();

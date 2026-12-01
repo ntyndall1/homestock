@@ -21,21 +21,22 @@
     </div>
     <div class="flex flex-wrap gap-2">
       <a href="/export.csv?location_id={{ loc_id }}" class="h-11 px-4 rounded-btn border border-line-strong bg-surface font-medium grid place-items-center whitespace-nowrap">Export this location CSV</a>
-      <button hx-get="/loc/{{ loc_id }}/quick-add?scope={% if nested %}nested{% else %}level{% endif %}" hx-target="#sheet"
-              class="h-11 px-4.5 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">+ Add item</button>
-      <button hx-get="/loc/{{ loc_id }}/new-box" hx-target="#sheet"
-              class="h-11 px-4 rounded-btn border border-line-strong bg-surface font-medium whitespace-nowrap">Add box inside</button>
+      <button hx-get="/loc/{{ loc_id }}/new-box?create_another=1" hx-target="#sheet" data-sheet-history
+              class="h-11 px-4 rounded-btn border border-line-strong bg-surface font-medium whitespace-nowrap">Create boxes inside</button>
       <button hx-get="/loc/{{ loc_id }}/move-sheet?scope={% if nested %}nested{% else %}level{% endif %}" hx-target="#sheet"
               class="h-11 px-4 rounded-btn border border-line-strong bg-surface font-medium whitespace-nowrap">Move box</button>
       <button hx-get="/loc/{{ loc_id }}/edit" hx-target="#sheet"
               class="h-11 px-4 rounded-btn border border-line-strong bg-surface font-medium whitespace-nowrap">Rename / delete</button>
+      <button hx-get="/loc/{{ loc_id }}/quick-add?scope={% if nested %}nested{% else %}level{% endif %}" hx-target="#sheet"
+              class="ml-auto h-11 px-4.5 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">+ Add item</button>
     </div>
   </header>
 
-  <div id="scope-toggle">{% include "_scope_toggle.html" %}</div>
-
-  <div id="contents" data-current-loc="{{ loc_id }}">
-    {% include "_contents.html" %}
+  <div data-view-switcher data-view-mode="list" class="flex flex-col gap-3">
+    <div id="scope-toggle">{% include "_scope_toggle.html" %}</div>
+    <div id="contents" data-current-loc="{{ loc_id }}">
+      {% include "_contents.html" %}
+    </div>
   </div>
 </div>
 {% endblock %}

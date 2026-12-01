@@ -3,13 +3,29 @@
     <div class="mx-auto mb-4 h-[5px] w-10 rounded-full bg-line-strong sm:hidden"></div>
     <h2 id="item-title" class="text-xl font-bold">{{ name }}</h2>
     <p class="mt-1 text-sm text-ink-2">{{ location }} · <span class="tabular-nums">{{ available }} available of {{ qty }} {{ unit }}</span></p>
-    <form method="post" action="/items/{{ id }}/update" class="mt-5 flex flex-col gap-3">
+    {% if let Some(photo) = photo %}
+    <img id="item-detail-photo" src="/{{ photo }}" alt="{{ name }}" class="mt-4 max-h-[45dvh] w-full rounded-card border border-line bg-bg object-contain">
+    {% else %}
+    <img id="item-detail-photo" alt="{{ name }}" class="mt-4 max-h-[45dvh] w-full rounded-card border border-line bg-bg object-contain" hidden>
+    {% endif %}
+    <form method="post" action="/items/{{ id }}/update" enctype="multipart/form-data" class="mt-5 flex flex-col gap-3">
+      <label class="relative flex min-h-14 cursor-pointer items-center gap-3 overflow-hidden rounded-btn border border-line-strong bg-bg p-2.5">
+        {% if let Some(photo) = photo %}
+        <img id="item-photo-preview" src="/{{ photo }}" alt="" class="size-12 rounded-lg object-cover">
+        {% else %}
+        <img id="item-photo-preview" alt="" class="size-12 rounded-lg object-cover" hidden>
+        {% endif %}
+        <span class="font-medium">Replace photo</span>
+        <input type="file" name="photo" accept="image/*" capture="environment" class="sr-only"
+               data-photo-preview-input data-preview-targets="item-detail-photo item-photo-preview">
+      </label>
       <label class="flex flex-col gap-1.5 font-medium">Name<input name="name" value="{{ name }}" required class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base"></label>
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5 font-medium">Quantity<input name="qty" type="number" min="0" value="{{ qty }}" required class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base tabular-nums"></label>
         <label class="flex flex-col gap-1.5 font-medium">Unit<input name="unit" value="{{ unit }}" required class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base"></label>
       </div>
       <label class="flex flex-col gap-1.5 font-medium">Low-stock alert<input name="min_qty" type="number" min="0" value="{{ min_qty }}" class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base tabular-nums"></label>
+      <label class="flex flex-col gap-1.5 font-medium">Expiration date <span class="text-sm font-normal text-ink-3">Optional</span><input name="expires_on" type="date" value="{{ expires_on }}" class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base"></label>
       <label class="flex flex-col gap-1.5 font-medium">Tags<input name="tags" value="{{ tags }}" placeholder="Comma separated" class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base"></label>
       <label class="flex flex-col gap-1.5 font-medium">Notes<textarea name="notes" rows="3" class="rounded-btn border border-line-strong bg-bg px-3 py-2 text-base">{{ notes }}</textarea></label>
       <button class="h-12 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">Save changes</button>

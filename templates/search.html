@@ -13,18 +13,31 @@
     <a href="/search?q={{ query }}&status=in-use" class="rounded-full border border-line px-4 py-2 text-sm whitespace-nowrap {% if status == "in-use" %}bg-accent-soft text-accent{% endif %}">In use</a>
     <a href="/search?q={{ query }}&status=low" class="rounded-full border border-line px-4 py-2 text-sm whitespace-nowrap {% if status == "low" %}bg-accent-soft text-accent{% endif %}">Low stock</a>
     <a href="/search?q={{ query }}&status=used" class="rounded-full border border-line px-4 py-2 text-sm whitespace-nowrap {% if status == "used" %}bg-accent-soft text-accent{% endif %}">Used up</a>
+    <a href="/search?q={{ query }}&status=expiring" class="rounded-full border border-line px-4 py-2 text-sm whitespace-nowrap {% if status == "expiring" %}bg-accent-soft text-accent{% endif %}">Expiring soon</a>
+    <a href="/search?q={{ query }}&status=expired" class="rounded-full border border-line px-4 py-2 text-sm whitespace-nowrap {% if status == "expired" %}bg-accent-soft text-accent{% endif %}">Expired</a>
   </nav>
   {% if !hits.is_empty() %}
-  <section class="flex flex-col gap-2" aria-label="Search results">
-    <h2 class="text-[11px] font-semibold uppercase tracking-[.08em] text-ink-3">Items · {{ hits.len() }}</h2>
+  <section data-view-switcher data-view-mode="list" class="flex flex-col gap-2" aria-label="Search results">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-[11px] font-semibold uppercase tracking-[.08em] text-ink-3">Items · {{ hits.len() }}</h2>
+      {% include "_view_toggle.html" %}
+    </div>
+    <div data-view-results class="flex flex-col gap-2">
     {% for hit in hits %}
-    <a href="/items/{{ hit.id }}" hx-get="/items/{{ hit.id }}" hx-target="#sheet" class="flex min-h-16 items-center gap-3 rounded-card border border-line bg-surface p-3 hover:border-line-strong">
+    <a href="/items/{{ hit.id }}" hx-get="/items/{{ hit.id }}" hx-target="#sheet" data-view-result
+       class="flex min-h-16 items-center gap-3 rounded-card border border-line bg-surface p-3 hover:border-line-strong">
+      <span data-view-search-photo class="relative aspect-[4/3] overflow-hidden rounded-xl placeholder-stripes text-center text-xs text-ink-3">
+        {% if let Some(photo) = hit.photo %}<img src="/{{ photo }}" alt="" class="absolute inset-0 size-full object-cover" loading="lazy">{% else %}item{% endif %}
+      </span>
       <span class="min-w-0 flex-1"><span class="block font-semibold">{{ hit.name }}</span><span class="block truncate text-sm text-ink-3">{{ hit.path }}</span></span>
+      {% if hit.is_expired %}<span title="Expired" aria-label="Expired" class="rounded-full bg-gone-soft px-2 py-1 text-xs font-semibold text-gone whitespace-nowrap">! Expired</span>
+      {% else if hit.expires_soon %}<span title="Expires within 30 days" aria-label="Expires within 30 days" class="rounded-full bg-low-soft px-2 py-1 text-xs font-semibold text-low whitespace-nowrap">◷ Expires soon</span>{% endif %}
       {% if hit.is_low %}<span class="rounded-full bg-low-soft px-2 py-1 text-xs font-semibold text-low whitespace-nowrap">Low stock</span>{% endif %}
       {% if hit.is_used_up %}<span class="rounded-full bg-gone-soft px-2 py-1 text-xs font-semibold text-gone whitespace-nowrap">Used up</span>{% endif %}
       <span class="rounded-full bg-surface-2 px-3 py-1 text-sm font-bold tabular-nums whitespace-nowrap">{{ hit.qty }} {{ hit.unit }}</span>
     </a>
     {% endfor %}
+    </div>
   </section>
   {% else if submitted %}
   <div class="rounded-[22px] border-[1.5px] border-dashed border-line-strong px-6 py-10 text-center"><h2 class="font-bold text-[17px]">Nothing matches “{{ query }}”</h2><p class="mt-2 text-ink-2">Try a shorter word, a tag, or clear the filters.</p></div>

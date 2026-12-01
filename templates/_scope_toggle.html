@@ -1,17 +1,17 @@
 <div class="flex items-center justify-between gap-3 border-t border-line pt-4">
-  <div class="flex items-center gap-3">
-    <span class="text-[13px] font-medium text-ink-2">Show items:</span>
-    <div class="inline-flex rounded-full border border-line-strong bg-surface p-1">
-      <button type="button" aria-pressed="{% if nested %}false{% else %}true{% endif %}"
-              hx-get="/loc/{{ loc_id }}/contents?scope=level" hx-target="#contents"
-              hx-push-url="/loc/{{ loc_id }}?scope=level"
-              class="h-9 rounded-full px-3 font-semibold whitespace-nowrap {% if !nested %}bg-accent text-accent-fg{% else %}text-ink-2{% endif %}">This level</button>
-      <button type="button" aria-pressed="{% if nested %}true{% else %}false{% endif %}"
-              hx-get="/loc/{{ loc_id }}/contents?scope=nested" hx-target="#contents"
-              hx-push-url="/loc/{{ loc_id }}"
-              class="h-9 rounded-full px-3 font-semibold whitespace-nowrap {% if nested %}bg-accent text-accent-fg{% else %}text-ink-2{% endif %}">Nested</button>
-    </div>
+  <div class="inline-flex rounded-full border border-line-strong bg-surface p-1">
+    <button type="button" aria-pressed="{% if nested %}false{% else %}true{% endif %}"
+            hx-get="/loc/{{ loc_id }}/contents?scope=level" hx-target="#contents"
+            hx-push-url="/loc/{{ loc_id }}?scope=level"
+            class="h-9 rounded-full px-3 font-semibold whitespace-nowrap {% if !nested %}bg-accent text-accent-fg{% else %}text-ink-2{% endif %}">This level</button>
+    <button type="button" aria-pressed="{% if nested %}true{% else %}false{% endif %}"
+            hx-get="/loc/{{ loc_id }}/contents?scope=nested" hx-target="#contents"
+            hx-push-url="/loc/{{ loc_id }}"
+            class="h-9 rounded-full px-3 font-semibold whitespace-nowrap {% if nested %}bg-accent text-accent-fg{% else %}text-ink-2{% endif %}">Nested</button>
   </div>
-  <button type="button" onclick="if (history.length > 1) history.back(); else location.assign('/loc')"
-          class="h-10 rounded-btn border border-line-strong bg-surface px-4 font-semibold whitespace-nowrap">Go back</button>
+  <div class="ml-auto flex flex-wrap items-center gap-2">
+    <a href="/loc"
+       class="grid h-10 place-items-center rounded-btn border border-line-strong bg-surface px-4 font-semibold whitespace-nowrap">Go back</a>
+    {% include "_view_toggle.html" %}
+  </div>
 </div>

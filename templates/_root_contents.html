@@ -1,8 +1,8 @@
 {% if !boxes.is_empty() %}
-  <section class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))]">
+  <section data-view-boxes class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))]">
     {% for b in boxes %}
-    <a href="/loc/{{ b.id }}" class="flex items-center gap-3 rounded-card border border-line bg-surface p-3 hover:border-line-strong hover:shadow-md">
-      <span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl placeholder-stripes text-[10px] text-ink-3">
+    <a href="/loc/{{ b.id }}" data-view-box class="flex items-center gap-3 rounded-card border border-line bg-surface p-3 hover:border-line-strong hover:shadow-md">
+      <span data-view-photo class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl placeholder-stripes text-[10px] text-ink-3">
         {% if let Some(photo) = b.photo %}<img src="/{{ photo }}" alt="" class="size-full object-cover">{% else %}{{ b.kind }}{% endif %}
       </span>
       <span class="min-w-0 flex-1">
@@ -18,7 +18,7 @@
     <h2 class="text-[11px] font-semibold uppercase tracking-[.08em] text-ink-3">
       Items in <a href="/loc/{{ group.location_id }}" class="text-accent hover:underline">{{ group.label }}</a> · {{ group.items.len() }}
     </h2>
-    <div class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,156px),1fr))]">
+    <div data-view-items class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,156px),1fr))]">
       {% for it in group.items %}{% include "_item_card.html" %}{% endfor %}
     </div>
   </section>

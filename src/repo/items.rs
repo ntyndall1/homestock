@@ -125,7 +125,7 @@ pub fn validate_expiration_date(value: Option<&str>) -> Result<(), AppError> {
     let day: u32 = value[8..]
         .parse()
         .map_err(|_| AppError::bad("Expiration date must be a valid date"))?;
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let last_day = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,

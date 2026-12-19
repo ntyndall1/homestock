@@ -79,7 +79,7 @@ pub async fn detail(
         let tags = detail.9.clone();
         let mut stmt = c.prepare_cached("SELECT id,name FROM user WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE")?;
         let people = stmt.query_map([], |r| Ok(Person { id: r.get(0)?, name: r.get(1)? }))?.collect::<Result<Vec<_>, _>>()?;
-        let mut stmt = c.prepare_cached("SELECT id,name FROM location ORDER BY name COLLATE NOCASE")?;
+        let mut stmt = c.prepare_cached("SELECT id,name FROM location ORDER BY name COLLATE NATURAL_NOCASE")?;
         let destinations = stmt.query_map([], |r| Ok(Destination { id:r.get(0)?, name:r.get(1)? }))?.collect::<Result<Vec<_>,_>>()?;
         Ok((detail, location, tags, people, destinations))
     }).await?;
@@ -450,7 +450,7 @@ pub async fn in_use(
             let mut stmt = c.prepare_cached(
                 "SELECT co.id, i.name, co.qty, i.unit, u.name, i.location_id
              FROM checkout co JOIN item i ON i.id=co.item_id JOIN user u ON u.id=co.user_id
-             ORDER BY u.name COLLATE NOCASE, i.name COLLATE NOCASE",
+             ORDER BY u.name COLLATE NATURAL_NOCASE, i.name COLLATE NATURAL_NOCASE",
             )?;
             let raw = stmt
                 .query_map([], |r| {
@@ -488,8 +488,9 @@ pub async fn in_use(
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut stmt =
-                c.prepare_cached("SELECT id,name FROM location ORDER BY name COLLATE NOCASE")?;
+            let mut stmt = c.prepare_cached(
+                "SELECT id,name FROM location ORDER BY name COLLATE NATURAL_NOCASE",
+            )?;
             let destinations = stmt
                 .query_map([], |r| {
                     Ok(Destination {

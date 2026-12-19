@@ -109,7 +109,7 @@ Switch on **container width**, not user agent.
 
 | | Mobile < 640 | Tablet 640–1023 | Desktop ≥ 1024 |
 |---|---|---|---|
-| Nav | Top bar 60px (menu · title · account avatar · theme · CSV) + bottom tab bar 68px: Places · In use · **+** · List · Search | Top bar; sidebar becomes a 256px off-canvas drawer over a scrim; floating "+ Quick add" pill bottom-right (56px tall, radius 20) on location screens | Persistent 256px sidebar |
+| Nav | Top bar with account avatar at right + bottom tab bar 68px: Places · In use · **+** · List · Search | Top bar with account avatar at right; sidebar becomes a 256px off-canvas drawer over a scrim; floating "+ Quick add" pill bottom-right (56px tall, radius 20) on location screens | Persistent 256px sidebar + account avatar at top right |
 | Content padding | 16 / 16 / 28 | 24 / 24 / 100 | 28 / 36 / 48 |
 | Item grid | `repeat(auto-fill,minmax(min(100%,156px),1fr))`, gap 12 → 2 cols | 3–4 cols | 4–6 cols, max-width 1280 |
 | Item detail | full-screen sheet | right panel `min(440px,100%)` over scrim | same |
@@ -117,7 +117,7 @@ Switch on **container width**, not user agent.
 | Quick add A | sheet from top:24 to bottom | right drawer, inset 12, width `min(440px,100% − 24px)`, radius 24 | same |
 | Drag & drop | off (use Move…) | on | on |
 
-Sidebar (top → bottom): brand row (26px accent square r9 + "Homestock" 16/700); Quick add button (44px, accent, r14); Search field-button (40px, r12, shows `/` key hint); nav (40px rows, r12; active = surface-2 bg, 700 weight; trailing count, tabular nums); "LOCATIONS" label + "drag to move" hint; location tree (34px rows, indent 14px per level, ▶/▼ caret 22×28, recursive item count right); account row (52px, avatar 32 + name + "Admin · Account"); footer row: Export CSV + theme toggle (40px each).
+Sidebar (top → bottom): brand row (26px accent square r9 + "Homestock" 16/700); Quick add button (44px, accent, r14); Search field-button (40px, r12, shows `/` key hint); nav (40px rows, r12; active = surface-2 bg, 700 weight; trailing count, tabular nums); "LOCATIONS" label + "drag to move" hint; location tree (34px rows, indent 14px per level, ▶/▼ caret 22×28, recursive item count right). Account settings and sign out are in the global top-right avatar menu.
 
 ## Screens
 

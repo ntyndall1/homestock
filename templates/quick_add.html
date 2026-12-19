@@ -9,11 +9,9 @@
     <button type="button" onclick="closeSheet()" class="h-11 px-4 rounded-btn bg-surface-2 font-semibold whitespace-nowrap">Done</button>
   </header>
 
-  <!-- The locked breadcrumb: the {id} in the form action is the lock -->
-  <div class="mx-4 flex items-center gap-3 rounded-2xl bg-accent-soft py-2.5 pl-3.5 pr-2">
-    <span class="lock-glyph" aria-hidden="true"></span>
+  <div class="mx-4 flex items-center rounded-2xl bg-accent-soft py-2.5 pl-3.5 pr-2">
     <div class="min-w-0 flex-1">
-      <p class="text-[10.5px] font-bold uppercase tracking-[.08em] text-accent">Adding to · locked</p>
+      <p class="text-[10.5px] font-bold uppercase tracking-[.08em] text-accent">Adding to</p>
       <p class="truncate text-sm font-semibold">{{ path }}</p>
     </div>
   </div>
@@ -21,7 +19,6 @@
   <div id="qa-body" class="flex-1 min-h-0 overflow-auto">
     <form id="qa-form" hx-post="/loc/{{ loc_id }}/quick-add?scope={% if nested %}nested{% else %}level{% endif %}" hx-encoding="multipart/form-data"
           hx-target="#qa-session" hx-swap="afterbegin"
-          hx-on::after-request="if (event.detail.successful) qaReset(this)"
           class="flex flex-col gap-3.5 px-4 pt-4 pb-2">
       <div class="flex gap-3">
         <label class="relative size-24 shrink-0 cursor-pointer overflow-hidden rounded-[18px] border-[1.5px] border-dashed border-line-strong bg-bg grid place-items-center">

@@ -51,6 +51,7 @@ impl Db {
 
 pub fn open_conn(path: &Path) -> Result<Connection, AppError> {
     let conn = Connection::open(path)?;
+    crate::natural::register(&conn)?;
     conn.busy_timeout(Duration::from_secs(5))?;
     let mode: String = conn.pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))?;
     debug_assert_eq!(mode.to_lowercase(), "wal");

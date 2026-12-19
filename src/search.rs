@@ -178,7 +178,7 @@ pub fn search(
     hits.sort_by(|a, b| {
         b.score
             .cmp(&a.score)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| crate::natural::compare(&a.name, &b.name))
     });
     hits.truncate(limit);
     Ok(hits)

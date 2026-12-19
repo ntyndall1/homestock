@@ -89,7 +89,7 @@ pub async fn index(
                 "SELECT s.id,s.name,s.qty,s.bought_at IS NOT NULL,s.item_id,
                     i.unit,i.location_id
              FROM shop s LEFT JOIN item i ON i.id=s.item_id
-             ORDER BY s.bought_at IS NOT NULL, s.created_at DESC, s.name COLLATE NOCASE",
+             ORDER BY s.bought_at IS NOT NULL, s.created_at DESC, s.name COLLATE NATURAL_NOCASE",
             )?;
             let raw = stmt
                 .query_map([], |r| {
@@ -124,7 +124,7 @@ pub async fn index(
                 let sql = format!(
                     "SELECT s.id,s.name,s.available,s.unit,s.location_id,
                         EXISTS(SELECT 1 FROM shop WHERE item_id=s.id AND bought_at IS NULL)
-                 FROM item_status s WHERE {condition} ORDER BY s.name COLLATE NOCASE"
+                 FROM item_status s WHERE {condition} ORDER BY s.name COLLATE NATURAL_NOCASE"
                 );
                 let mut stmt = c.prepare(&sql)?;
                 let raw = stmt
@@ -152,8 +152,9 @@ pub async fn index(
                     })
                     .collect()
             };
-            let mut stmt =
-                c.prepare_cached("SELECT id,name FROM location ORDER BY name COLLATE NOCASE")?;
+            let mut stmt = c.prepare_cached(
+                "SELECT id,name FROM location ORDER BY name COLLATE NATURAL_NOCASE",
+            )?;
             let locations = stmt
                 .query_map([], |r| {
                     Ok(LocationOption {
@@ -462,7 +463,7 @@ fn share_text(c: &rusqlite::Connection, include_location: bool) -> Result<String
     let mut stmt = c.prepare_cached(
         "SELECT s.name,s.qty,COALESCE(i.unit,'pcs'),i.location_id
          FROM shop s LEFT JOIN item i ON i.id=s.item_id
-         WHERE s.bought_at IS NULL ORDER BY s.created_at,s.name COLLATE NOCASE",
+         WHERE s.bought_at IS NULL ORDER BY s.created_at,s.name COLLATE NATURAL_NOCASE",
     )?;
     let rows = stmt
         .query_map([], |r| {
@@ -509,7 +510,7 @@ pub async fn share_sheet(
         let date=date_label(c)?;
         let mut stmt=c.prepare_cached(
             "SELECT s.name,s.qty,COALESCE(i.unit,'pcs'),i.location_id FROM shop s LEFT JOIN item i ON i.id=s.item_id
-             WHERE s.bought_at IS NULL ORDER BY s.created_at,s.name COLLATE NOCASE",
+             WHERE s.bought_at IS NULL ORDER BY s.created_at,s.name COLLATE NATURAL_NOCASE",
         )?;
         let raw=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?,r.get::<_,Option<i64>>(3)?)))?
             .collect::<Result<Vec<_>,_>>()?;

@@ -77,7 +77,7 @@ pub fn child_box_stats(c: &Connection, parent: Option<i64>) -> Result<Vec<BoxSta
          JOIN location r ON r.id = t.root
          LEFT JOIN item i ON i.location_id = t.id
          GROUP BY r.id
-         ORDER BY r.name COLLATE NOCASE",
+         ORDER BY r.name COLLATE NATURAL_NOCASE",
     )?;
     let rows = st.query_map([parent], |r| {
         Ok(BoxStats {
@@ -222,6 +222,7 @@ mod tests {
 
     fn database() -> Connection {
         let c = Connection::open_in_memory().expect("open in-memory database");
+        crate::natural::register(&c).expect("register natural collation");
         c.execute_batch(include_str!("../../migrations/0001_init.sql"))
             .expect("apply schema");
         c.execute(
@@ -274,5 +275,24 @@ mod tests {
         assert_eq!(name, "Store room");
         delete_if_empty(&mut c, 1).expect("delete empty room");
         assert!(matches!(get(&c, 1), Err(AppError::NotFound)));
+    }
+
+    #[test]
+    fn child_locations_sort_naturally_by_name() {
+        let c = database();
+        c.execute(
+            "INSERT INTO location(name,kind,parent_id) VALUES
+             ('Bin 10','Box',1),('Bin 2','Box',1),('Bin 1','Box',1)",
+            [],
+        )
+        .expect("insert numbered locations");
+
+        let names = child_box_stats(&c, Some(1))
+            .expect("load child locations")
+            .into_iter()
+            .map(|location| location.name)
+            .collect::<Vec<_>>();
+
+        assert_eq!(names, ["Bin 1", "Bin 2", "Bin 10"]);
     }
 }

@@ -280,5 +280,7 @@ mod tests {
         .render()
         .expect("render login page");
         assert!(html.contains(&format!("v{}", crate::APP_VERSION)));
+        assert!(html.contains(r#"<script src="/static/password-toggle.js?v=1" defer></script>"#));
+        assert_eq!(html.matches("data-password-toggle").count(), 2);
     }
 }

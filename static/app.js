@@ -14,12 +14,20 @@ function closeSheet() {
   if (history.state?.homestockSheet) { history.back(); return; }
   clearSheet();
 }
+document.addEventListener('click', e => {
+  document.querySelectorAll('details[data-account-menu][open]').forEach(menu => {
+    if (!menu.contains(e.target)) menu.open = false;
+  });
+});
 window.addEventListener('popstate', clearSheet);
 document.addEventListener('click', e => {
   if (e.target.closest('[data-sheet-history]')) history.pushState({ ...history.state, homestockSheet: true }, '');
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeSheet();
+  if (e.key === 'Escape') {
+    document.querySelectorAll('details[data-account-menu][open]').forEach(menu => menu.open = false);
+    closeSheet();
+  }
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); location.href = '/search'; }
 });
 document.addEventListener('click', e => {
@@ -48,7 +56,8 @@ document.addEventListener('change', e => {
   });
 });
 document.addEventListener('htmx:afterRequest', e => {
-  if (!e.detail.successful || !e.target.matches('#qa-form')) return;
+  if (!e.target.matches('#qa-form') || !e.detail.ctx?.response?.ok) return;
+  qaReset(e.target);
   const contents = document.getElementById('contents');
   if (!contents) return;
   const locId = contents.dataset.currentLoc;
@@ -56,13 +65,6 @@ document.addEventListener('htmx:afterRequest', e => {
   const scope = formUrl.searchParams.get('scope');
   const url = `/loc/${locId}/contents${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`;
   htmx.ajax('GET', url, { target: '#contents', swap: 'innerHTML' });
-});
-
-// Errors: htmx 2 skips 4xx/5xx swaps by default; let the server's toast (HX-Retarget: #toast) through.
-document.addEventListener('htmx:beforeSwap', e => {
-  if (e.detail.xhr.status >= 400 && e.detail.xhr.getResponseHeader('HX-Retarget') === '#toast') {
-    e.detail.shouldSwap = true; e.detail.isError = false;
-  }
 });
 
 // Toasts: show a flash left by a failed form post, and clear any toast after a few seconds.

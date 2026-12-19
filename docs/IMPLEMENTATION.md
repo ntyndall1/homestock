@@ -98,7 +98,7 @@ The full SQL is in `migrations/` (`0001_init.sql` onward). Decisions:
 
 - `subtree_ids(loc)` / `path(loc)`: recursive CTEs.
 - `child_box_stats(parent)`: one CTE returns, for each child box, its recursive item count and box count (feeds “4 items · 1 box” and variant-B tiles).
-- `items_in(loc, nested)`: items + `in_use` + tags in one query; consumed items sort last.
+- `items_in(loc, nested)`: items + `in_use` + tags in one query; consumed items sort last, then names naturally (so `Bin 2` comes before `Bin 11`).
 - `move_location(id, new_parent)`: cycle check → UPDATE → reindex subtree.
 - `move_item(id, to, qty)`: whole-record move, or **split** + **merge** into a same-name, same-unit item at the destination. Splits are limited to `available`.
 - `checkout(item, qty, user)`: transaction checks `available` (and a trigger guards it too).
@@ -168,6 +168,7 @@ HTMX conventions:
 
 ## 8. Front-end behaviour notes
 
+- **Account menu:** the user's initial avatar at the top right on every screen size opens Account settings and Sign out. Clicking outside or pressing Escape closes it.
 - **Theme:** `<html data-theme="{{ user.theme }}">` is rendered by the server. The toggle does `hx-post="/me/theme"` and flips the attribute immediately in JS. Before login, use `prefers-color-scheme`. *(This replaces the DESIGN.md localStorage note.)*
 - **Quick add (variant A):** the form posts multipart, so photo, name, qty, unit, min_qty, expires_on, tags, keep_tags and notes all go in one request. On success the client:
   - resets name, qty, photo, min and notes;

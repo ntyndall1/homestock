@@ -5,6 +5,7 @@ mod cli;
 mod config;
 mod db;
 mod error;
+mod natural;
 mod photos;
 mod repo;
 mod routes;

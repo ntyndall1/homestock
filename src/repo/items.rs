@@ -39,7 +39,8 @@ pub struct NewItem<'a> {
     pub photo: Option<&'a str>,
 }
 
-/// Items at `loc`, or inside it at any depth when `nested`. Used-up items sort last.
+/// Items at `loc`, or inside it at any depth when `nested`. Used-up items sort last,
+/// then names use natural, case-insensitive ordering.
 pub fn items_in(c: &Connection, loc: i64, nested: bool) -> Result<Vec<ItemRow>, AppError> {
     let scope = if nested {
         "i.location_id IN (WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL
@@ -55,7 +56,7 @@ pub fn items_in(c: &Connection, loc: i64, nested: bool) -> Result<Vec<ItemRow>, 
                 COALESCE((SELECT group_concat(t.name, ',') FROM item_tag it JOIN tag t ON t.id = it.tag_id
                           WHERE it.item_id = i.id), '')
          FROM item i WHERE {scope}
-         ORDER BY i.qty = 0, i.name COLLATE NOCASE");
+         ORDER BY i.qty = 0, i.name COLLATE NATURAL_NOCASE");
     let mut st = c.prepare_cached(&sql)?;
     let rows = st.query_map([loc], |r| {
         let tags: String = r.get(10)?;
@@ -379,6 +380,7 @@ mod tests {
 
     fn database() -> Connection {
         let c = Connection::open_in_memory().expect("open in-memory database");
+        crate::natural::register(&c).expect("register natural collation");
         c.execute_batch(include_str!("../../migrations/0001_init.sql"))
             .expect("apply schema");
         c.execute_batch(include_str!("../../migrations/0002_soft_delete_users.sql"))
@@ -458,6 +460,25 @@ mod tests {
         assert!(boundary.expires_soon);
         assert!(!later.expires_soon);
         assert!(!later.is_expired);
+    }
+
+    #[test]
+    fn items_sort_naturally_by_name() {
+        let c = database();
+        c.execute(
+            "INSERT INTO item(name,location_id,qty) VALUES
+             ('Bin 10',1,1),('Bin 2',1,1),('Bin 1',1,1)",
+            [],
+        )
+        .expect("insert numbered items");
+
+        let names = items_in(&c, 1, false)
+            .expect("load items")
+            .into_iter()
+            .map(|item| item.name)
+            .collect::<Vec<_>>();
+
+        assert_eq!(names, ["Batteries", "Bin 1", "Bin 2", "Bin 10"]);
     }
 
     #[test]

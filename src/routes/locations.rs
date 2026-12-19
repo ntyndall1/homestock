@@ -255,7 +255,7 @@ async fn load(st: &AppState, id: i64, nested: bool) -> Result<Loaded, AppError> 
                     .1
                     .push(card);
             }
-            let item_groups = grouped
+            let mut item_groups = grouped
                 .into_iter()
                 .map(|((_, _, location_id), (label, items))| ItemGroup {
                     location_id,
@@ -263,6 +263,12 @@ async fn load(st: &AppState, id: i64, nested: bool) -> Result<Loaded, AppError> 
                     items,
                 })
                 .collect::<Vec<_>>();
+            item_groups.sort_by(|a, b| {
+                (a.location_id != id)
+                    .cmp(&(b.location_id != id))
+                    .then_with(|| crate::natural::compare(&a.label, &b.label))
+                    .then_with(|| a.location_id.cmp(&b.location_id))
+            });
             let total_inside: i64 = item_groups.iter().map(|g| g.items.len() as i64).sum();
             let meta = format!(
                 "{}{} in total",
@@ -413,14 +419,17 @@ fn root_data(
                 .push(card);
         }
     }
-    let item_groups = groups
+    let mut item_groups = groups
         .into_iter()
         .map(|((_, location_id), (label, items))| ItemGroup {
             location_id,
             label,
             items,
         })
-        .collect();
+        .collect::<Vec<_>>();
+    item_groups.sort_by(|a, b| {
+        crate::natural::compare(&a.label, &b.label).then_with(|| a.location_id.cmp(&b.location_id))
+    });
     let boxes = rows
         .into_iter()
         .map(|b| BoxCard {
@@ -661,8 +670,9 @@ pub async fn move_sheet(
         .call(move |c| {
             let source = locations::get(c, id)?;
             let subtree = locations::subtree_ids(c, id)?;
-            let mut stmt =
-                c.prepare_cached("SELECT id,name FROM location ORDER BY name COLLATE NOCASE")?;
+            let mut stmt = c.prepare_cached(
+                "SELECT id,name FROM location ORDER BY name COLLATE NATURAL_NOCASE",
+            )?;
             let rows = stmt
                 .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -763,6 +773,7 @@ mod tests {
     #[test]
     fn root_items_are_only_shown_in_nested_scope() {
         let c = Connection::open_in_memory().expect("open in-memory database");
+        crate::natural::register(&c).expect("register natural collation");
         c.execute_batch(include_str!("../../migrations/0001_init.sql"))
             .expect("apply schema");
         c.execute_batch(include_str!("../../migrations/0002_soft_delete_users.sql"))
@@ -803,6 +814,45 @@ mod tests {
         assert!(nested_groups
             .iter()
             .any(|group| group.label == "Garage › Shelf" && group.items[0].name == "Box item"));
+    }
+
+    #[test]
+    fn nested_item_groups_sort_naturally_by_location_path() {
+        let c = Connection::open_in_memory().expect("open in-memory database");
+        crate::natural::register(&c).expect("register natural collation");
+        c.execute_batch(include_str!("../../migrations/0001_init.sql"))
+            .expect("apply schema");
+        c.execute_batch(include_str!("../../migrations/0002_soft_delete_users.sql"))
+            .expect("apply user migration");
+        c.execute_batch(include_str!("../../migrations/0003_item_expiration.sql"))
+            .expect("apply expiration migration");
+        c.execute(
+            "INSERT INTO location(name,kind) VALUES ('Garage','Room')",
+            [],
+        )
+        .expect("insert room");
+        c.execute(
+            "INSERT INTO location(name,kind,parent_id) VALUES
+             ('Bin 10','Box',1),('Bin 2','Box',1)",
+            [],
+        )
+        .expect("insert numbered boxes");
+        c.execute(
+            "INSERT INTO item(name,location_id,qty) VALUES
+             ('Item in 10',2,1),('Item in 2',3,1)",
+            [],
+        )
+        .expect("insert items");
+
+        let (_, groups) = root_data(&c, true).expect("load nested root data");
+
+        assert_eq!(
+            groups
+                .into_iter()
+                .map(|group| group.label)
+                .collect::<Vec<_>>(),
+            ["Garage › Bin 2", "Garage › Bin 10"]
+        );
     }
 
     #[test]

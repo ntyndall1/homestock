@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% if first_run %}Set up Homestock{% else %}Sign in · Homestock{% endif %}</title>
   <link rel="stylesheet" href="/static/app.css?v=2">
+  <script src="/static/password-toggle.js?v=1" defer></script>
 </head>
 <body class="min-h-dvh bg-bg text-ink font-sans grid place-items-center p-4">
   <main class="w-full max-w-[400px] flex flex-col gap-5">
@@ -17,8 +18,18 @@
     {% if first_run %}
     <form method="post" action="/setup" class="flex flex-col gap-3">
       <label class="flex flex-col gap-1.5 font-medium">Your name<input class="h-[52px] rounded-btn border border-line-strong bg-surface px-3 text-base" name="name" required maxlength="60" autocomplete="name"></label>
-      <label class="flex flex-col gap-1.5 font-medium">Password<input class="h-[52px] rounded-btn border border-line-strong bg-surface px-3 text-base" type="password" name="password" required minlength="8" autocomplete="new-password"></label>
-      <label class="flex flex-col gap-1.5 font-medium">Confirm password<input class="h-[52px] rounded-btn border border-line-strong bg-surface px-3 text-base" type="password" name="confirm" required minlength="8" autocomplete="new-password"></label>
+      <label class="flex flex-col gap-1.5 font-medium">Password
+        <span data-password-field class="relative block">
+          <input class="h-[52px] w-full rounded-btn border border-line-strong bg-surface px-3 pr-12 text-base" type="password" name="password" required minlength="8" autocomplete="new-password">
+          {% include "_password_toggle.html" %}
+        </span>
+      </label>
+      <label class="flex flex-col gap-1.5 font-medium">Confirm password
+        <span data-password-field class="relative block">
+          <input class="h-[52px] w-full rounded-btn border border-line-strong bg-surface px-3 pr-12 text-base" type="password" name="confirm" required minlength="8" autocomplete="new-password">
+          {% include "_password_toggle.html" %}
+        </span>
+      </label>
       <button class="mt-2 h-14 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">Create household admin</button>
     </form>
     {% else %}
@@ -28,7 +39,12 @@
           {% for name in names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
         </select>
       </label>
-      <label class="flex flex-col gap-1.5 font-medium">Password<input class="h-[52px] rounded-btn border border-line-strong bg-surface px-3 text-base" type="password" name="password" required autocomplete="current-password"></label>
+      <label class="flex flex-col gap-1.5 font-medium">Password
+        <span data-password-field class="relative block">
+          <input class="h-[52px] w-full rounded-btn border border-line-strong bg-surface px-3 pr-12 text-base" type="password" name="password" required autocomplete="current-password">
+          {% include "_password_toggle.html" %}
+        </span>
+      </label>
       <button class="mt-2 h-14 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">Sign in</button>
     </form>
     <p class="text-center text-sm text-ink-3">Forgot your password? Ask an admin to generate a temporary password under Household &amp; users. You’ll choose a new password after signing in.</p>

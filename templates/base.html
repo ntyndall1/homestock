@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}Homestock{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="stylesheet" href="/static/app.css?v=2">
+  <link rel="stylesheet" href="/static/app.css?v=3">
+  <meta name="htmx-config" content='{"defaultTimeout":0,"compat":{"swapErrorResponseCodes":true,"suppressInheritanceLogs":true}}'>
   <script src="/static/htmx.min.js" defer></script>
-  <script src="/static/app.js?v=2" defer></script>
+  <script src="/static/htmx-2-compat.min.js" defer></script>
+  <script src="/static/app.js?v=3" defer></script>
+  <script src="/static/password-toggle.js?v=1" defer></script>
   <script>
     // 'system' → follow the OS until the user picks light/dark (persisted per user via POST /me/theme)
     if (document.documentElement.dataset.theme === 'system')
@@ -31,26 +34,24 @@
       </nav>
       <div class="mx-4 mt-5 mb-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-ink-3">Locations</div>
       <a href="/loc" class="mx-2 mb-2 h-10 px-3 rounded-xl flex items-center text-ink-2 hover:bg-surface-2">All locations</a>
-      <div class="mt-auto border-t border-line px-3 pt-2.5">
-        <form method="post" action="/me/theme" class="mb-2"
-              onsubmit="document.getElementById('sidebar-theme-value').value = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'">
-          <input type="hidden" id="sidebar-theme-value" name="theme" value="dark">
-          <input type="hidden" name="return_to" value="/">
-          <button id="sidebar-theme-button" class="h-10 w-full rounded-xl border border-line-strong text-[13px] font-medium whitespace-nowrap">Switch to dark mode</button>
-        </form>
-        <script>
-          document.getElementById('sidebar-theme-button').textContent =
-            document.documentElement.dataset.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-        </script>
-        <p class="mb-2 truncate px-1 text-xs text-ink-2" aria-label="Currently signed in as {{ user.name }}">Signed in as <span class="font-semibold text-ink">{{ user.name }}</span></p>
-        <div class="flex gap-2">
-        <form class="flex-1" method="post" action="/logout"><button class="w-full h-10 rounded-xl border border-line-strong text-[13px] font-medium whitespace-nowrap">Sign out</button></form>
-        <a href="/account" class="flex-1 h-10 rounded-xl border border-line-strong grid place-items-center text-[13px] font-medium">Account</a>
-        </div>
-      </div>
     </aside>
 
     <main class="flex-1 min-w-0 flex flex-col">
+      <header class="flex h-15 shrink-0 items-start justify-end px-4 pt-4 sm:px-6 lg:px-9">
+        <details data-account-menu class="relative">
+          <summary aria-label="Account options for {{ user.name }}"
+                   class="grid size-11 cursor-pointer list-none place-items-center rounded-full bg-accent text-base font-bold uppercase text-accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            {{ user.name.chars().next().unwrap_or('?') }}
+          </summary>
+          <div class="absolute right-0 top-full z-40 mt-2 w-52 rounded-card border border-line bg-surface p-2 shadow-lg">
+            <p class="truncate px-3 py-2 text-xs text-ink-3">Signed in as {{ user.name }}</p>
+            <a href="/account" class="flex h-11 items-center rounded-btn px-3 font-semibold hover:bg-surface-2">Account settings</a>
+            <form method="post" action="/logout">
+              <button class="h-11 w-full rounded-btn px-3 text-left font-semibold text-gone hover:bg-surface-2 whitespace-nowrap">Sign out</button>
+            </form>
+          </div>
+        </details>
+      </header>
       <div class="flex-1 overflow-auto px-4 pt-4 pb-7 md:px-6 md:pb-24 lg:px-9 lg:pt-7 lg:pb-12">
         {% block content %}{% endblock %}
       </div>

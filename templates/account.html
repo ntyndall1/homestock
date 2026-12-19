@@ -9,9 +9,24 @@
     <h2 class="font-bold">Change your password</h2>
     <p class="mt-1 text-sm text-ink-2">Choose a new password while signed in. If you’ve forgotten your current password, ask an admin for a temporary one.</p>
     <form method="post" action="/account/password" class="mt-3 flex flex-col gap-3">
-      <label class="flex flex-col gap-1.5 font-medium">Current password<input type="password" name="current" required autocomplete="current-password" class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base"></label>
-      <label class="flex flex-col gap-1.5 font-medium">New password <span class="text-sm font-normal text-ink-3">At least 8 characters</span><input type="password" name="next" required minlength="8" maxlength="1024" autocomplete="new-password" class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base"></label>
-      <label class="flex flex-col gap-1.5 font-medium">Confirm new password<input type="password" name="confirm" required minlength="8" maxlength="1024" autocomplete="new-password" class="h-[48px] rounded-btn border border-line-strong bg-bg px-3 text-base"></label>
+      <label class="flex flex-col gap-1.5 font-medium">Current password
+        <span data-password-field class="relative block">
+          <input type="password" name="current" required autocomplete="current-password" class="h-[48px] w-full rounded-btn border border-line-strong bg-bg px-3 pr-12 text-base">
+          {% include "_password_toggle.html" %}
+        </span>
+      </label>
+      <label class="flex flex-col gap-1.5 font-medium">New password <span class="text-sm font-normal text-ink-3">At least 8 characters</span>
+        <span data-password-field class="relative block">
+          <input type="password" name="next" required minlength="8" maxlength="1024" autocomplete="new-password" class="h-[48px] w-full rounded-btn border border-line-strong bg-bg px-3 pr-12 text-base">
+          {% include "_password_toggle.html" %}
+        </span>
+      </label>
+      <label class="flex flex-col gap-1.5 font-medium">Confirm new password
+        <span data-password-field class="relative block">
+          <input type="password" name="confirm" required minlength="8" maxlength="1024" autocomplete="new-password" class="h-[48px] w-full rounded-btn border border-line-strong bg-bg px-3 pr-12 text-base">
+          {% include "_password_toggle.html" %}
+        </span>
+      </label>
       <button class="h-12 rounded-btn bg-accent text-accent-fg font-semibold whitespace-nowrap">Update password</button>
     </form>
   </section>

@@ -61,7 +61,7 @@ impl From<rusqlite::Error> for AppError {
             }
             // A form referred to a location, item or person that was removed meanwhile.
             rusqlite::Error::SqliteFailure(ref err, _)
-                if err.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY =>
+                if err.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY =>
             {
                 AppError::conflict("That changed in the meantime — refresh and try again")
             }

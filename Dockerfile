@@ -1,5 +1,5 @@
 # static/app.css is generated from styles/input.css and the class names in templates, JS and Rust.
-FROM rust:1-trixie AS css
+FROM rust:1.100.1-trixie AS css
 WORKDIR /build
 COPY scripts/build-css.sh scripts/
 COPY styles ./styles
@@ -8,7 +8,7 @@ COPY static/app.js ./static/
 COPY src ./src
 RUN scripts/build-css.sh
 
-FROM rust:1-trixie AS builder
+FROM rust:1.100.1-trixie AS builder
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
